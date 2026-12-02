@@ -20,6 +20,7 @@
   - **`full` 档（`release` / `L2+`）默认启用 `parallel`**：按「1 维度 = 1 独立只读 Subagent」并发执行（确保超大改动拥有独立上下文窗口；需要提速时亦可手工传 `--dispatch bundle`）。
   - **防锚定红线永不合批**：激活 `RV-UI-05` 时生成的无源码盲测 Prompt（`ui_ux_experience.blind.md`）**严禁**与读源码/diff 的维度合批，始终物理隔离独立执行。
 - **依赖精准解锁**：**维度 5（`ui_ux_experience`）同属 Phase 1，仅依赖 `engineering_baseline`**；**维度 6（`release_readiness`）** 属 Phase 2 等前置维度落盘后收口。
+- 项目 Review 的范围涉及 UI/UX 时必须激活维度 5。整项目审查或 diff 未能识别界面时，可传界面入口 `--target-url`，或用 `--material runnable|prototype|screenshot|video` 明确纳入。单维度和合批 Prompt 均要求加载 `engineering-ui-ux-audit`。无界面范围时自动跳过该维度。
 - **逐条交账铁律**：无论合批或并发，提交时每个维度都必须对旗下全部激活规则逐条在 `checks[]` 交账，漏一条即拒收。
 
 | 阶段 | 聚类维度（Lane ID） | 核心问题 | 子分组与规则编号（默认条数） | 前置依赖 | 触发条件 | 复审策略（Recheck） |
@@ -29,7 +30,7 @@
 | **Phase 1** | `business_acceptance` | 业务问题和产品旅程方向对吗？ | 业务与端到端验收 `RV-BIZ-01`..`04` + 产品认知与 8 大反模式 `RV-BIZ-05`（5 条） | 无（`t=0` 并发） | `pr`/`delivery`/`release` 或交付（`RV-BIZ-05` 需命中真实旅程面且 diff > 120 行或 `delivery/release` 或需求卡声明 `journeys[]`） | `on_failure_only` |
 | **Phase 1** | `code_quality` | 代码正确、干净且有测试保护吗？ | React 扫描 `RV-REACT-01..02` + 正确性与测试 `RV-BUG-01..05`/`RV-TEST-01` + 坏味道 `RV-SMELL-01..10`（18 条） | 无（`t=0` 并发） | 有代码变更（不可 N/A；`RV-REACT-*` 仅 React 激活） | `on_file_match`（`code_files`） |
 | **Phase 1** | `security_architecture` | 安全合规与架构边界稳吗？ | 安全脱敏 `RV-SEC-01..05` + 架构迁移 `RV-ARCH-01..04` + 接口 DX `RV-DX-01` + AI 链路 `RV-AI-01`（11 条） | 无（`t=0` 并发） | 有代码变更（不可禁用 / 豁免；剥离 `apps/<name>/` 前缀且忽略测试文件后按子信号激活） | `on_file_match`（`security_arch_files`） |
-| **Phase 1** | `ui_ux_experience` | 盲测能走通、交互稳、70 条体验达标吗？ | 无源码盲测走查 `RV-UI-05` + Bombadil 状态探索 `RV-BOMB-01..03` + UI/UX 审计 `RV-UI-01..04` + 14 组 70 条 `UX-*`（8 条门禁） | 仅 `engineering_baseline` | 涉及 UI 或 `audit` 模式（`fast` 档免交 14 组 UX 矩阵；`RV-UI-05` 生成物理隔离 `ui_ux_experience.blind.md`） | `on_file_match`（`ui_files`） |
+| **Phase 1** | `ui_ux_experience` | 用户能完成任务，界面与交互能支持当前工作吗？ | `engineering-ui-ux-audit`（R01–R13），复用 `RV-UI-01..05`、适用的 `RV-BOMB-01..03` 及 `UX-*` 覆盖 | 仅 `engineering_baseline` | 涉及 UI/UX 或 `audit` 模式（`fast` 档免交 14 组 UX 矩阵；`RV-UI-05` 独立无源码盲测） | `on_file_match`（`ui_files`） |
 | **Phase 2** | `release_readiness` | 能不能放心发布与回滚？ | 上线与发布准备 `RV-REL-01`..`03`（3 条） | 前置全部维度 | `delivery`/`release`、L2+ 或涉发布 | `on_file_match`（`release_files`） |
 | **Stage 3 裁决** | `finalize`（脚本自动） | 最终能不能交付？ | 全量规则汇总 + `gate_check.py` + `report.html` / `report.md` | 全必检维度落盘 | 全必检维度落盘后 | — |
 
@@ -122,6 +123,7 @@ python3 <源仓库>/scripts/review_runner.py catalog --target . --overlay ./cust
   2. **6 维度总览网格**：每个维度的业务问题、状态标签、待优化条数、规则通过率，点击直达该维度详情。
   3. **按维度拆解的“要优化什么”**：支持按严重度（阻断/重要/一般/建议）与维度筛选；每条优化项以卡片讲清 **严重度 + 规则编号 + 位置 + 现象问题 + 业务/用户影响 + 建议改法 + 复验条件**；无问题的维度明确展示“本维度暂无待优化项”；存在测试缺口或未验证项的维度单独高亮补证方法。
   4. **可折叠逐条规则明细（按子分组）与过程时间线**：默认折叠不喧宾夺主，点开即可核对 48 条 `RV-*` 逐条交账证据与 `progress.log` 执行记录。
+- **界面设计审计**：维度 5 展示 `meta.ui_ux_review`（`scope`、`state_graph`、`journeys`、`benchmarks`、`coverage` 和按状态编号的 `screenshots`）。设计发现用已有 `rule_id`，并提交 `finding_id`、`design_rules`、`as_is`、`to_be`、`verification`；位置、现象、影响与改法仍使用通用字段。截图和优化 PNG 写入本轮 `artifacts/ui-ux/`，提交相对 run 目录的路径，通过 `screenshots` 或 `as_is_image` / `to_be_image` 嵌入总报告；文本线框和流程对照可直接填入现状或建议字段。
 - **对话内呈现**：若当前宿主支持内联渲染 HTML（如 T3 Code `html_render`），在给出结论摘要的同时直接把生成的 `report.html` 呈现给用户；否则给出 `report.html` 的本地可点击路径，方便浏览器直接打开。
 
 ---
@@ -165,7 +167,8 @@ python3 "$RUNNER" recheck --run "<run_dir>"
 3. **专项底线**：
    - `business_acceptance` 激活 `RV-BIZ-05` 时必须提交 `meta.journey_review.journeys[]`（预期阶段、实际步骤、差异结论与全部 `AP-01..08` 排查状态；命中 `FOUND` 须有对应 Finding）；
    - `code_quality` 命中 React 时必须带合法 React Doctor `meta`（`scope` / `no_telemetry`），跳文件禁标 `PASS`；
-   - `ui_ux_experience` 内 `RV-UI-03` 在 `standard/full` 档必须在 `meta.ux_coverage` 交齐全部 14 组（总计 70 条）结构化统计（支持 `--ux-all-pass` 或 `meta.ux_coverage_preset="all_pass"` 一键展开），`fast` 档免交 14 组矩阵；激活 `RV-UI-05` 时脚本自动生成物理无源码盲测 Prompt `ui_ux_experience.blind.md` 并强制校验 `meta.journey_walkthrough` 7 项观察点；`RV-BOMB-01..03` 工具缺失/未隔离强制 `BLOCKED` 禁标 `N/A`；仅截图必须列 `unverified_items` 且 `finalize` 不判 `READY`；
+   - 已激活的 `ui_ux_experience` 必须执行。提交 `PASS` 或 `FAIL` 时，`meta.ui_ux_review.coverage` 必须逐条包含 R01–R13，每条填写 `status`（`PASS` / `FAIL` / `N/A` / `UNVERIFIED`）和证据或理由 `note`。规则失败要关联发现。全部规则缺少实证或不适用时禁止提交 `PASS`。核心任务缺证据时提交 `BLOCKED` 和补证计划。
+   - `standard/full` 档还需在 `meta.ux_coverage` 交齐 14 组（70 条）结构化统计（支持 `--ux-all-pass`）；`fast` 档免交此矩阵。激活 `RV-UI-05` 时脚本生成无源码盲测提示并校验 7 项观察点。Bombadil 工具或隔离受阻时标 `BLOCKED`。仅截图必须列出 `unverified_items`，总决为证据不足或存在阻断。
    - 浏览器测试遵守非 UI 后端优先、复杂可运行 UI 前置 Bombadil 的统一边界。
 4. **有范围提前阻断**：存在 `FAIL` 或 `P0/P1` 时允许 `finalize --early-stop --reason "..."`，强制单列未执行维度并产出 HTML 报告。
-5. **无脚本兜底**：宿主无法运行 Python/Shell 时先说明“未运行 `scripts/review_runner.py` 及原因”，再按 `references/review-rules.md` 6 维度逐条手工核验，并在回复过程中汇报阶段完成进度。
+5. **无脚本兜底**：宿主无法运行 Python/Shell 时说明原因，按 `references/review-rules.md` 手工核验；涉及 UI/UX 时仍执行 `engineering-ui-ux-audit`，将结论、证据和复验条件纳入同一份 Review。

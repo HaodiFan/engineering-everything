@@ -90,6 +90,8 @@ UX_GROUPS: list[tuple[str, str, int]] = [
     ("UX-RES", "研究检查", 3),
 ]
 UX_RULE_ID_RE = re.compile(r"^UX-[A-Z0-9]+-\d{2}$")
+UI_DESIGN_RULE_IDS = tuple(f"R{i:02d}" for i in range(1, 14))
+UI_DESIGN_STATUSES = ("PASS", "FAIL", "N/A", "UNVERIFIED")
 
 WALKTHROUGH_OBSERVATION_KEYS: list[tuple[str, str]] = [
     ("entry_clarity", "首次进入是否知道从哪里开始"),
@@ -1402,6 +1404,18 @@ def make_prompt_token(run_id: str, round_num: int, lane_id: str, fp: str) -> str
     return hashlib.sha256(f"{run_id}|r{round_num}|{lane_id}|{fp}".encode("utf-8")).hexdigest()[:12]
 
 
+def ui_audit_instructions(run_dir: Path, round_num: int) -> list[str]:
+    skill = EE_ROOT / "skills" / "engineering-ui-ux-audit" / "SKILL.md"
+    artifacts = round_dir(run_dir, round_num) / "artifacts" / "ui-ux"
+    return [
+        f"- **必读 Skill**：读取并执行 `{skill}`，按本次范围逐条给出 R01–R13 的结论与证据。",
+        "- 先独立推导 PSPS 与预期旅程，再完成适用的无源码盲测和 Bombadil，复用证据进行状态探索和设计核验。局部变更按影响范围裁剪，缺证据标未验证。",
+        "- 在 `meta.ui_ux_review` 提交范围、状态图、实际与预期旅程、对标和 R01–R13 覆盖，每项引用稳定的状态、证据或发现 ID。同步在 `RV-UI-03` 记录设计审查结论。核心体验缺证据时标 `BLOCKED`。",
+        "- **AS-IS / TO-BE**：为每个设计发现填写 `finding_id`，用已有 `RV-UI-*` 或 `UX-*` 作为 `rule_id`，在 `design_rules` 保留全部关联的 R01–R13 编号。写明 `as_is`、`to_be`、`verification`、严重度依据及影响，优化示意标注未实施、未验证。",
+        f"- 状态截图及现状/优化 PNG 放入 `{artifacts}`。以相对 run 目录的路径填写 `meta.ui_ux_review.screenshots`（状态 ID → PNG）及 findings 的 `as_is_image` / `to_be_image`。无法渲染时保留带限制说明的文本线框或流程对照。",
+    ]
+
+
 def _lane_meta_example(
     lane_cfg: dict[str, Any],
     active_rule_ids: set[str],
@@ -1438,6 +1452,14 @@ def _lane_meta_example(
             "unfamiliar_language_check": "PASS | FAIL | N/A | UNVERIFIED",
             "unfamiliar_language_evidence": "原版/陌生语言版及观察者熟悉度说明",
             "company_cases_loaded": False,
+            "ui_ux_review": {
+                "scope": "角色、入口、版本、视口、材料与交付建议",
+                "state_graph": "状态 ID | 作用域 | 截图 ID | 动作 → 下一状态 | 覆盖边界；逐状态主任务、视觉权重、LV 层级及布局契约",
+                "journeys": "旅程 ID | PSPS | 预期路径 | 实际状态序列 | 差距 | 成功条件",
+                "benchmarks": "对标来源、实际观察、可迁移机制与边界",
+                "coverage": {"R01": {"status": "PASS | FAIL | N/A | UNVERIFIED", "note": "证据、发现或理由；同样补齐 R02–R13"}},
+                "screenshots": {},
+            },
         })
         if require_ux_matrix:
             if compact:
@@ -1526,6 +1548,7 @@ def stitch_blind_walkthrough_prompt(
 
     lines.extend([
         "## 3. 逐项必须记录的 7 项盲测观察点",
+        "打开产品前，先按角色、场景、痛点和目标记录自己预期的任务路径与成功条件。使用任务语言，保持对页面、按钮和实现未知。",
         "实际走查后，必须逐一回答以下 7 项（每项给 `PASS` / `FRICTION` / `FAIL` / `UNVERIFIED` / `N/A` 与一手现象笔记）：",
     ])
     for idx, (key, label) in enumerate(WALKTHROUGH_OBSERVATION_KEYS, 1):
@@ -1541,6 +1564,7 @@ def stitch_blind_walkthrough_prompt(
             "blind_mode": True,
             "actor": journeys[0].get("actor", "目标用户") if journeys else "目标用户",
             "goal": journeys[0].get("goal", "完成核心任务") if journeys else (intent_ctx.get("goal") or "完成核心任务"),
+            "expected_journey": "打开产品前记录的预期路径与成功条件",
             "actual_steps": ["1. 打开正常入口，观察首屏...", "2. ..."],
             "observations": {
                 key: {"status": "PASS | FRICTION | FAIL | UNVERIFIED | N/A", "note": "一手观察现象"}
@@ -1627,6 +1651,8 @@ def stitch_lane_prompt(
         lines.append(f"- **项目治理文档**: {', '.join(f'`{d}`' for d in repo_ctx['governance_docs'])}")
     vals = lane_validators(lane_cfg)
     active_rule_ids = {r["id"] for r in active_rules}
+    if "ui_ux_audit" in vals:
+        lines.extend(ui_audit_instructions(run_dir, rnum))
     if repo_ctx.get("private_assets_sources"):
         lines.append(f"- **私有案例/检查配置**: {', '.join(f'`{p}`' for p in repo_ctx['private_assets_sources'])}")
     elif "ui_ux_audit" in vals:
@@ -1942,6 +1968,8 @@ def stitch_bundle_prompt(
             f"### 维度 `{lid}` — {lcfg['title']}（`prompt_token`: `{token_map[lid]}`）",
             f"- **核心问题**: {lcfg.get('dimension_question', '')}",
         ]
+        if "ui_ux_audit" in vals:
+            blk.extend(ui_audit_instructions(run_dir, rnum))
         if inherited_ids:
             blk.append(f"- **Delta 继承上轮 PASS（{len(inherited_ids)} 条，submit-batch 自动补齐）**: {', '.join(f'`{x}`' for x in sorted(inherited_ids))}")
         for idx, rule in enumerate(rules_to_display, 1):
@@ -2272,6 +2300,31 @@ def validate_lane_submission(
             errors.append(f"{lane_id}: React Doctor must keep no_telemetry=true by default")
         if status == "PASS" and meta.get("skipped_files"):
             errors.append(f"{lane_id}: React Doctor with skipped_files must be BLOCKED (incomplete scan), not PASS")
+
+    if "ui_design_review" in vals and status in ("PASS", "FAIL"):
+        review = meta.get("ui_ux_review")
+        coverage = review.get("coverage") if isinstance(review, dict) else None
+        if not isinstance(coverage, dict):
+            errors.append(f"{lane_id}: meta.ui_ux_review.coverage must cover R01–R13")
+        else:
+            linked_rules = {
+                rid for finding in findings
+                if isinstance(finding, dict) and isinstance(finding.get("design_rules"), list)
+                for rid in finding["design_rules"] if isinstance(rid, str)
+            }
+            has_design_evidence = False
+            for rid in UI_DESIGN_RULE_IDS:
+                entry = coverage.get(rid)
+                if not isinstance(entry, dict) or entry.get("status") not in UI_DESIGN_STATUSES:
+                    errors.append(f"{lane_id}: meta.ui_ux_review.coverage.{rid} requires PASS, FAIL, N/A or UNVERIFIED")
+                elif not isinstance(entry.get("note"), str) or not entry["note"].strip():
+                    errors.append(f"{lane_id}: meta.ui_ux_review.coverage.{rid} requires an evidence or scope note")
+                else:
+                    has_design_evidence |= entry["status"] in ("PASS", "FAIL")
+                    if entry["status"] == "FAIL" and rid not in linked_rules:
+                        errors.append(f"{lane_id}: failed design rule {rid} requires a matching finding in findings[].design_rules")
+            if status == "PASS" and not has_design_evidence:
+                errors.append(f"{lane_id}: PASS requires observed design evidence (use BLOCKED when evidence is unavailable)")
 
     if "ui_ux_audit" in vals and any(r.startswith("RV-UI-") for r in active_rules):
         mat = str(meta.get("material_type", "")).strip()
@@ -2729,13 +2782,16 @@ def cmd_init(args: argparse.Namespace) -> int:
 
     ui_override: bool | None = True if args.ui_interactive else (False if args.no_ui_interactive else None)
     journey_override: bool | None = True if args.journey else (False if args.no_journey else None)
+    material = args.material
+    if material == "auto" and (args.target_url or ui_override is True):
+        material = "runnable"
     detected = detect_repo_and_signals(
         target=git_root or target,
         git_info=git_info,
         effective_cfg=effective_cfg,
         mode=args.mode,
         level=args.level,
-        material=args.material,
+        material=material,
         ui_interactive_override=ui_override,
         has_release_flag=args.has_release,
         intent_card=args.intent_card,
@@ -3306,6 +3362,7 @@ def cmd_finalize(args: argparse.Namespace) -> int:
         verdict_zh=verdict_zh,
         gate_result=gate_result if enforce_gate else None,
         early_stop_reason=args.reason if args.early_stop else None,
+        run_dir=run_dir,
     )
     atomic_write_text(html_path, html_text)
 
@@ -3359,7 +3416,10 @@ def cmd_render(args: argparse.Namespace) -> int:
 
     html_path = Path(args.out).resolve() if args.out else (round_dir(run_dir, rnum) / "report.html")
     html_mod = load_html_renderer_module()
-    html_text = html_mod.render_html_report(manifest, plan, results, read_events(run_dir), verdict=verdict, verdict_zh=verdict_zh)
+    html_text = html_mod.render_html_report(
+        manifest, plan, results, read_events(run_dir),
+        verdict=verdict, verdict_zh=verdict_zh, run_dir=run_dir,
+    )
     atomic_write_text(html_path, html_text)
     if args.json:
         print(json.dumps({"ok": True, "run_id": manifest["run_id"], "round": rnum, "verdict": verdict, "report_html_path": str(html_path)}, ensure_ascii=False, indent=2))
@@ -3544,7 +3604,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--dri", default=None)
     p_init.add_argument("--reviewer", default=None)
     p_init.add_argument("--intent-card", default=None)
-    p_init.add_argument("--target-url", default=None)
+    p_init.add_argument("--target-url", default=None, help="Runnable UI entry URL; activates UI review when material is auto.")
     p_init.add_argument("--files", default=None)
     p_init.add_argument("--commit", default=None)
     p_init.add_argument("--run-id", default=None)

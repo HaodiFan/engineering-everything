@@ -24,6 +24,7 @@ metadata:
 1. **阶段 0：初始化定界、快返预检与智能定档（`init`）**：
    - 运行 `python3 <源仓库>/scripts/review_runner.py init --target <项目目录> --mode <pr|delivery|release|audit> --level <L0|L1|L2|L3> [--profile auto|fast|standard|full] [--dispatch auto|bundle|parallel] [--project-type auto|web_ui|desktop_app|mobile_app|browser_extension|data_automation|backend_api|ai_agent|cli_sdk_tool|infra_devops]`（团队交付附 `--dri`、`--reviewer`、`--intent-card`；有发布加 `--has-release`；Draft PR 加 `--draft`；截图/原型用 `--mode audit --material screenshot|prototype|runnable`）。
    - **领域技术栈按需挂载（不涉及就不 Review）**：根据仓库清单 + 本次 diff 实际触达范围，自动识别 9 类领域技术栈包（支持多标签组合与 Overlay 自定义扩展），仅激活命中的专项规则（`RV-DESK-01` / `RV-MOB-01` / `RV-DATA-01` / `RV-EXT-01` / `RV-INFRA-01` / `RV-AI-01` / `RV-DX-01`）并向 Prompt 注入对应注意事项；未涉及的领域自动 `AUTO_NA` 零干扰。
+   - 审查范围包含用户界面或交互时必须执行维度 5。若审查整个项目或 diff 无法识别界面，传入 `--target-url` 或 `--material runnable|prototype|screenshot|video`，并确认 `init` 输出已激活 `ui_ux_experience`。
    - **快返预检 + 智能定档 + 动态叠加**：自动检测冲突标记（`has_merge_conflicts`）与 `--draft`；按改动行数、文件数与精准信号自动决定 `fast` / `standard` / `full`；合并基线 → 私有层 → 项目层 → CLI `--overlay` 并冻结至 `<run_dir>/effective_config.json`。
 2. **阶段 1：核心五维审查（支持单批次合批 `bundle` 与独立并发 `parallel`）**：
    - 跑 `next --run <run_dir> --emit-prompts`（默认 Pointer-First 瘦身 Prompt，需内联全文加 `--full-prompts`）：
@@ -34,7 +35,7 @@ metadata:
        - **维度 2 `business_acceptance`**（`RV-BIZ-01`..`05`）：业务闭环、AC 一手证据、异常/负向路径、回归对账与旅程反模式 `RV-BIZ-05`。
        - **维度 3 `code_quality`**（`RV-REACT-01..02` + `RV-BUG-01..05` + `RV-TEST-01` + `RV-SMELL-01..10`）：React 增量体检、正确性/边界、测试缺口与 10 条坏味道。
        - **维度 4 `security_architecture`**（`RV-SEC-01..05` + `RV-ARCH-01..04` + `RV-DX-01` + `RV-AI-01`，不可禁用）：安全脱敏（必检）与按子信号精准激活的鉴权/架构/DX/AI 规则。
-       - **维度 5 `ui_ux_experience`**（仅依赖维度 1；`RV-UI-05` + `RV-BOMB-01..03` + `RV-UI-01..04` + 14 组 70 条 `UX-*`）：激活 `RV-UI-05` 时无源码盲测（`ui_ux_experience.blind.md`）**永不合批**，必须独立无源码先行；随后做 Bombadil 状态探索与 `engineering-ui-ux-audit` 走查（全通可用 `--ux-all-pass`；`fast` 档免交 14 组矩阵）。
+       - **维度 5 `ui_ux_experience`**（仅依赖维度 1）：按派发提示加载并执行 [`engineering-ui-ux-audit`](../engineering-ui-ux-audit/SKILL.md)。先独立推导预期旅程；命中 `RV-UI-05` 时先执行隔离的无源码盲测，随后执行适用的 Bombadil 和 R01–R13 状态及设计审计。状态图、旅程、现状与优化对照、发现和复验条件随本维度提交并进入总报告。快速档按变更范围执行，免交 14 组矩阵；标准与完整档保留 70 条 UX 规则覆盖。
 3. **阶段 2：上线发布准备与确定性总决（Phase 2 + `finalize`）**：
    - 命中发布/交付/L2+ 时完成 **维度 6 `release_readiness`**（`RV-REL-01`..`03`：业务侧就绪、技术侧放量/监控/已验证回滚、PR/文档生命周期）。
    - 运行 `finalize --run <run_dir>`：核验全维度全规则无漏检、指纹未漂移、L1+ 独立验收人（`reviewer != dri`），自动调用 `scripts/gate_check.py` 机检并产出 **`report.html` + `report.md`**。已有 P0/P1 阻断可跑 `finalize --early-stop --reason "..."`。
@@ -46,7 +47,7 @@ metadata:
 - **实时过程播报**：脚本自动落盘 `<run_dir>/events.jsonl` 与 `<run_dir>/progress.log`。每完成一个维度或解锁一个 Phase，向用户输出一行简洁的过程进度日志（例如 `[R1] ✓ engineering_baseline 已完成 (5/5) · ★ Phase 1 完成 -> Phase 2 四维度并行已解锁`），让用户实时看到进度。
 - **HTML 结果呈现**：`finalize` 默认生成 `<run_dir>/rounds/r<N>/report.html`（按 6 个维度清晰列出结论、待优化卡片、影响、改法、复验条件与缺口）。若当前对话宿主支持内联 HTML 渲染工具（如 `html_render`），直接把 `report.html` 渲染给用户查看；否则在结论下方提供 `report.html` 的可点击文件路径，让用户一键在浏览器打开。
 
-> **无脚本环境兜底**：仅当宿主完全无法运行 Python/Shell 时，写明“未运行 `scripts/review_runner.py` 及原因”，再按 `references/review-rules.md` 6 维度逐条手动核验并在推进过程中汇报阶段完成进度，不假装完成机检。
+> **无脚本环境兜底**：说明未运行脚本的原因，按 `references/review-rules.md` 手动核验并给出阶段进度。涉及 UI/UX 时仍须依据 `engineering-ui-ux-audit` 完成维度 5，结论、证据和复验条件写入同一份 Review。
 
 ## 团队交付（Gate 2）铁律
 

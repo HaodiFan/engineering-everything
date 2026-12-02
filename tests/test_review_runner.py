@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import concurrent.futures
 import importlib.util
 import io
@@ -69,6 +70,10 @@ def make_sample_repo(base_dir: Path, *, with_react_ui: bool = True, with_auth: b
 
 def pass_checks(rule_ids: list[str], note: str = "verified") -> list[dict[str, str]]:
     return [{"id": rid, "status": "PASS", "note": note} for rid in rule_ids]
+
+
+def sample_ui_review() -> dict:
+    return {"coverage": {f"R{i:02d}": {"status": "PASS", "note": "observed on S01"} for i in range(1, 14)}}
 
 
 def full_ux_coverage(
@@ -311,6 +316,7 @@ class ReviewRunnerTests(unittest.TestCase):
         self.assertNotIn("auth_policy.py", blind_text)
         self.assertNotIn("app.py", blind_text)
         self.assertNotIn("Diff 规模", blind_text)
+        self.assertNotIn("engineering-ui-ux-audit/SKILL.md", blind_text)
 
         # Business prompt receives the implementation-agnostic Journey Contract
         biz_text = Path(p2_map["business_acceptance"]["prompt_path"]).read_text(encoding="utf-8")
@@ -390,6 +396,17 @@ class ReviewRunnerTests(unittest.TestCase):
         self.assertIn("RV-UI-05", ui_prompt)
         self.assertIn("RV-BOMB-01", ui_prompt)
         self.assertIn("RV-UI-02", ui_prompt)
+        self.assertIn(str(ROOT / "skills/engineering-ui-ux-audit/SKILL.md"), ui_prompt)
+        self.assertIn("R01–R13", ui_prompt)
+        self.assertIn("AS-IS / TO-BE", ui_prompt)
+
+        ui_artifacts = state_dir / "rounds/r1/artifacts/ui-ux"
+        ui_artifacts.mkdir(parents=True, exist_ok=True)
+        screenshot = "rounds/r1/artifacts/ui-ux/S01.png"
+        png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII="
+        (state_dir / screenshot).write_bytes(base64.b64decode(png))
+        design_review = sample_ui_review()
+        design_review["coverage"]["R04"] = {"status": "FAIL", "note": "见 F01"}
 
         # Submit all 4 Phase 2 dimensions concurrently, with ONE blocking FAIL (including HTML chars for XSS escaping test)
         bug_checks = pass_checks(p2_map["code_quality"]["active_rule_ids"], "checked")
@@ -462,14 +479,27 @@ class ReviewRunnerTests(unittest.TestCase):
                 "evidence": ["./output/bombadil/r1/trace.json", "ApprovalForm live walkthrough"],
                 "commands_run": ["bombadil browser test --headless --time-limit 1m --exit-on-violation --output-path ./output/bombadil/r1 http://127.0.0.1:3000 ./bombadil/review.spec.ts"],
                 "findings": [{
+                    "finding_id": "F01",
                     "rule_id": "UX-VIS-05",
+                    "design_rules": ["R04", "R11"],
                     "severity": "P2",
                     "location": "src/components/ApprovalForm.tsx",
                     "problem": "筛选区与提交区视觉分组偏紧",
                     "impact": "扫读不易分清分区",
                     "fix": "增加分组间距 token",
+                    "as_is": "S01 中筛选与提交相邻",
+                    "as_is_image": screenshot,
+                    "to_be": "<分隔线>\n[提交]",
+                    "verification": "窄屏能区分筛选和提交区域",
                 }],
                 "meta": {
+                    "ui_ux_review": {
+                        **design_review,
+                        "scope": "审批人、窄屏、可运行",
+                        "state_graph": "S01 → S02",
+                        "journeys": "J01 审批后原地确认",
+                        "screenshots": {"S01": screenshot},
+                    },
                     "applicability": "applicable",
                     "execution_state": "completed_no_violation",
                     "command": "bombadil browser test --headless --time-limit 1m ...",
@@ -519,6 +549,14 @@ class ReviewRunnerTests(unittest.TestCase):
         self.assertIn("AP-02", html1)
         self.assertIn("Blind User Walkthrough", html1)
         self.assertIn("14 组 70 条 UI/UX 规则覆盖矩阵", html1)
+        self.assertIn("S01 → S02", html1)
+        self.assertIn("J01 审批后原地确认", html1)
+        self.assertIn("R04</code> FAIL · 见 F01", html1)
+        self.assertIn("R04, R11", html1)
+        self.assertIn("AS-IS · 实际证据", html1)
+        self.assertIn("TO-BE · 设计建议，未实施、未验证", html1)
+        self.assertIn("&lt;分隔线&gt;", html1)
+        self.assertIn(f"data:image/png;base64,{png}", html1)
         self.assertIn("UX-VIS-05", html1)
         self.assertIn("UX-A11Y-04", html1)
         self.assertNotIn("<script>alert(1)</script>", html1)
@@ -672,6 +710,7 @@ class ReviewRunnerTests(unittest.TestCase):
         self.assertTrue(any("must be BLOCKED, not N/A" in e for e in res["errors"]))
         self.assertTrue(any("meta.ux_coverage" in e for e in res["errors"]))
         self.assertTrue(any("meta.journey_walkthrough" in e for e in res["errors"]))
+        self.assertTrue(any("meta.ui_ux_review.coverage" in e for e in res["errors"]))
 
         # 6. ux_coverage with wrong rule count or unlinked failed_id is REJECTED
         bad_cov = full_ux_coverage(self.runner, failed={"UX-VIS": ["UX-VIS-05"]})
@@ -764,6 +803,7 @@ class ReviewRunnerTests(unittest.TestCase):
                 "material_type": "screenshot",
                 "unfamiliar_language_check": "UNVERIFIED",
                 "ux_coverage": ux_cov_screenshot,
+                "ui_ux_review": sample_ui_review(),
             },
         })
         self.assertEqual(2, code)
@@ -783,6 +823,7 @@ class ReviewRunnerTests(unittest.TestCase):
                 "material_type": "screenshot",
                 "unfamiliar_language_check": "UNVERIFIED",
                 "ux_coverage": ux_cov_screenshot,
+                "ui_ux_review": sample_ui_review(),
             },
         })[0])
 
@@ -1018,6 +1059,7 @@ class ReviewRunnerTests(unittest.TestCase):
                 "unfamiliar_language_check": "PASS",
                 "company_cases_loaded": False,
                 "ux_coverage": full_ux_coverage(self.runner),
+                "ui_ux_review": sample_ui_review(),
                 "journey_walkthrough": sample_journey_walkthrough(self.runner),
             },
         }
@@ -1096,12 +1138,34 @@ class ReviewRunnerTests(unittest.TestCase):
             "checks": pass_checks(eb["active_rule_ids"], "ok"), "evidence": ["ok"], "commands_run": ["ok"],
         })[0])
         _, nxt_fast2_out, _ = self.run_cli(["next", "--run", str(fast_dir), "--emit-prompts", "--json"])
-        ui_fast = next(d for d in json.loads(nxt_fast2_out)["ready_lanes"] if d["lane_id"] == "ui_ux_experience")
-        self.assertEqual(0, self.submit_json(fast_dir, "ui_ux_experience", {
+        nxt_fast2 = json.loads(nxt_fast2_out)
+        ui_fast = next(d for d in nxt_fast2["ready_lanes"] if d["lane_id"] == "ui_ux_experience")
+        bundle_text = Path(nxt_fast2["bundle"]["prompt_path"]).read_text(encoding="utf-8")
+        self.assertIn(str(ROOT / "skills/engineering-ui-ux-audit/SKILL.md"), bundle_text)
+        self.assertIn("R01–R13", bundle_text)
+        self.assertIn("AS-IS / TO-BE", bundle_text)
+        fast_payload = {
             "prompt_token": ui_fast["prompt_token"], "status": "PASS", "summary": "fast ui ok",
             "checks": pass_checks(ui_fast["active_rule_ids"], "ok"), "evidence": ["checked"],
             "meta": {"material_type": "runnable", "unfamiliar_language_check": "PASS", "company_cases_loaded": False},
-        })[0])
+        }
+        code, result = self.submit_json(fast_dir, "ui_ux_experience", fast_payload)
+        self.assertEqual(2, code)
+        self.assertTrue(any("meta.ui_ux_review.coverage" in e for e in result["errors"]))
+        fast_payload["meta"]["ui_ux_review"] = sample_ui_review()
+        coverage = fast_payload["meta"]["ui_ux_review"]["coverage"]
+        for entry in coverage.values():
+            entry.update(status="UNVERIFIED", note="app unavailable")
+        code, result = self.submit_json(fast_dir, "ui_ux_experience", fast_payload)
+        self.assertEqual(2, code)
+        self.assertTrue(any("requires observed design evidence" in e for e in result["errors"]))
+        fast_payload["meta"]["ui_ux_review"] = sample_ui_review()
+        fast_payload["meta"]["ui_ux_review"]["coverage"]["R04"]["status"] = "FAIL"
+        code, result = self.submit_json(fast_dir, "ui_ux_experience", fast_payload)
+        self.assertEqual(2, code)
+        self.assertTrue(any("failed design rule R04 requires a matching finding" in e for e in result["errors"]))
+        fast_payload["meta"]["ui_ux_review"] = sample_ui_review()
+        self.assertEqual(0, self.submit_json(fast_dir, "ui_ux_experience", fast_payload)[0])
 
         # Standard profile supports --ux-all-pass shortcut expanding all 14 UX groups (70 rules)
         std_dir = self.tmp_path / "std_ux_shortcut"
@@ -1126,6 +1190,7 @@ class ReviewRunnerTests(unittest.TestCase):
                 "meta": {
                     "material_type": "runnable", "unfamiliar_language_check": "PASS", "company_cases_loaded": False,
                     "applicability": "not_applicable", "execution_state": "not_applicable",
+                    "ui_ux_review": sample_ui_review(),
                 },
             }),
         )
@@ -1287,6 +1352,12 @@ class ReviewRunnerTests(unittest.TestCase):
         mob = _probe("mob", {"package.json": '{"dependencies":{"react-native":"0.76"}}', "src/Home.tsx": "export const H=1;\n"}, {"src/Home.tsx": "export const H=2;\n"})
         self.assertEqual(["mobile_app"], mob["project_types"])
         self.assertEqual({"RV-MOB-01"}, set(mob["active_rule_ids"]["security_architecture"]) & all_stack_rules)
+
+        native_ui = _probe(
+            "native_ui", {"HomeView.swift": "struct HomeView {}\n"}, {"HomeView.swift": "struct HomeView { let title = \"Home\" }\n"},
+            ["--project-type", "mobile_app", "--target-url", "http://127.0.0.1:3000"],
+        )
+        self.assertIn("ui_ux_experience", native_ui["required_lanes"])
 
         scraper = _probe("scraper", {"requirements.txt": "playwright\n", "crawlers/shop.py": "x=1\n"}, {"crawlers/shop.py": "x=2\n"})
         self.assertEqual(["data_automation"], scraper["project_types"])

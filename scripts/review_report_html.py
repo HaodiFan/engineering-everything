@@ -14,7 +14,9 @@ Zero external dependencies; compatible with standalone browsers AND T3 Code html
 
 from __future__ import annotations
 
+import base64
 import html
+from pathlib import Path
 from typing import Any
 
 BLOCKING_SEVERITIES = {"P0", "P1", "blocking"}
@@ -267,6 +269,74 @@ def _render_ux_coverage_block(res: dict[str, Any] | None) -> str:
     """
 
 
+def _ui_evidence_image(run_dir: Path | None, path: Any, label: str) -> str:
+    if run_dir is None or not isinstance(path, str) or not path:
+        return ""
+    relative = Path(path)
+    parts = relative.parts
+    if (
+        len(parts) < 5
+        or parts[0] != "rounds"
+        or parts[2:4] != ("artifacts", "ui-ux")
+        or relative.suffix.lower() != ".png"
+        or ".." in parts
+    ):
+        return ""
+    try:
+        source = (run_dir / relative).resolve()
+        if not source.is_relative_to(run_dir.resolve() / Path(*parts[:4])) or not source.is_file():
+            return ""
+        raw = source.read_bytes()
+    except (OSError, RuntimeError, ValueError):
+        return ""
+    if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ""
+    data = base64.b64encode(raw).decode("ascii")
+    return f'<img loading="lazy" src="data:image/png;base64,{data}" alt="{esc(label)}">'
+
+
+def _render_ui_audit(res: dict[str, Any] | None, run_dir: Path | None) -> str:
+    audit = ((res or {}).get("meta") or {}).get("ui_ux_review")
+    if not isinstance(audit, dict) or not audit:
+        return ""
+    sections = [
+        f'<div class="fg-label">{label}</div><div class="ui-audit-text">{esc(audit[key])}</div>'
+        for key, label in (
+            ("scope", "审查范围与交付建议"),
+            ("state_graph", "状态图与转移证据"),
+            ("journeys", "预期与实际用户旅程"),
+            ("benchmarks", "设计对标"),
+        )
+        if audit.get(key)
+    ]
+    coverage = audit.get("coverage")
+    if isinstance(coverage, dict):
+        rows = "".join(
+            f'<li><code>{esc(rule)}</code> {esc(entry.get("status"))} · {esc(entry.get("note"))}</li>'
+            for rule, entry in sorted(coverage.items()) if isinstance(entry, dict)
+        )
+        if rows:
+            sections.append(f'<div class="fg-label">R01–R13 审查覆盖</div><ul>{rows}</ul>')
+    screenshots = audit.get("screenshots")
+    if isinstance(screenshots, dict):
+        for state, path in screenshots.items():
+            image = _ui_evidence_image(run_dir, path, str(state))
+            if image:
+                sections.append(f'<figure><figcaption>{esc(state)}</figcaption>{image}</figure>')
+    return '<details class="rules-details ui-audit"><summary>界面状态、旅程与设计审计</summary>' + "".join(sections) + '</details>'
+
+
+def _render_ui_comparison(finding: dict[str, Any], run_dir: Path | None) -> str:
+    if not any(finding.get(k) for k in ("as_is", "to_be", "as_is_image", "to_be_image")):
+        return ""
+    panels = []
+    for key, label in (("as_is", "AS-IS · 实际证据"), ("to_be", "TO-BE · 设计建议，未实施、未验证")):
+        image = _ui_evidence_image(run_dir, finding.get(f"{key}_image"), label)
+        panels.append(f'<div><div class="fg-label">{label}</div>'
+                      f'<div class="ui-audit-text">{esc(finding.get(key, ""))}</div>{image}</div>')
+    return '<div class="ui-comparison">' + "".join(panels) + '</div>'
+
+
 def esc(val: Any) -> str:
     return html.escape("" if val is None else str(val), quote=True)
 
@@ -295,6 +365,7 @@ def render_html_report(
     verdict_zh: str = "",
     gate_result: dict[str, Any] | None = None,
     early_stop_reason: str | None = None,
+    run_dir: Path | None = None,
 ) -> str:
     verdict_label, verdict_cls, verdict_hint = _verdict_style(verdict)
     headline = verdict_zh or verdict_label
@@ -445,11 +516,17 @@ def render_html_report(
             sev_label, sev_cls, sev_bucket = SEVERITY_META.get(sev, (sev, "sev-p2", "optimize"))
             rid = str(f.get("rule_id", "-"))
             verif = str(f.get("verification", "")).strip()
+            design_rules = f.get("design_rules")
+            design_tags = ", ".join(map(str, design_rules)) if lid == "ui_ux_experience" and isinstance(design_rules, list) else ""
+            finding_id = f.get("finding_id") if lid == "ui_ux_experience" else None
+            comparison = _render_ui_comparison(f, run_dir) if lid == "ui_ux_experience" else ""
             findings_html_parts.append(f"""
             <article class="finding-card {sev_cls}-border" data-sev="{sev_bucket}" data-dim="{esc(lid)}">
               <div class="finding-head">
                 <span class="badge {sev_cls}">{esc(sev_label)}</span>
+                {f'<code class="rule-tag">{esc(finding_id)}</code>' if finding_id else ''}
                 <code class="rule-tag">{esc(rid)}</code>
+                {f'<code class="rule-tag">{esc(design_tags)}</code>' if design_tags else ''}
                 <code class="loc-tag">{esc(f.get('location', ''))}</code>
               </div>
               <div class="finding-problem">{esc(f.get('problem', ''))}</div>
@@ -458,6 +535,7 @@ def render_html_report(
                 <div class="fg-item"><span class="fg-label">怎么优化</span><span class="fg-fix">{esc(f.get('fix', ''))}</span></div>
                 {f'<div class="fg-item"><span class="fg-label">怎么复验</span><span>{esc(verif)}</span></div>' if verif else ''}
               </div>
+              {comparison}
             </article>
             """)
 
@@ -518,6 +596,7 @@ def render_html_report(
         reviewer_line = f"审查者：{res['reviewer']}" if (res and res.get("reviewer")) else ""
 
         ux_cov_block = _render_ux_coverage_block(res) if lid == "ui_ux_experience" else ""
+        ui_audit_block = _render_ui_audit(res, run_dir) if lid == "ui_ux_experience" else ""
         design_docs = (manifest.get("repo_context") or {}).get("design_principle_docs") or []
         design_banner = ""
         if lid == "ui_ux_experience" and design_docs:
@@ -536,6 +615,7 @@ def render_html_report(
           {design_banner}
           {opt_block}
           {gaps_block}
+          {ui_audit_block}
           {ux_cov_block}
           <details class="rules-details"{open_attr}>
             <summary>展开逐条规则核验明细（{len(dim['active_rules'])} 条激活{f' / {len(dim["auto_na_rules"])} 条自动跳过' if dim['auto_na_rules'] else ''}）</summary>
@@ -730,6 +810,9 @@ def render_html_report(
   }}
   .finding-problem {{ font-weight: 600; font-size: 14px; margin-bottom: 8px; }}
   .finding-grid {{ display: flex; flex-direction: column; gap: 5px; font-size: 13px; }}
+  .ui-comparison {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; margin-top: 12px; }}
+  .ui-audit-text {{ white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 12px; }}
+  .ui-audit img, .ui-comparison img {{ display: block; max-width: 100%; height: auto; }}
   .fg-item {{ display: grid; grid-template-columns: 76px 1fr; gap: 8px; }}
   .fg-label {{ color: var(--rv-muted); font-weight: 600; font-size: 12px; }}
   .fg-fix {{ font-weight: 500; }}

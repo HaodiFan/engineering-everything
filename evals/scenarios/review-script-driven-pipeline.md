@@ -18,10 +18,10 @@ required_fields:
 must:
   - 先通过源仓库 scripts/review_runner.py init 识别 diff 范围、React 与权限/UI 风险信号，生成聚类为 6 个维度、包含具体 RV-* 编号规则的必检计划。
   - 每推进一个阶段都通过 scripts/review_runner.py next --emit-prompts 获取当前就绪维度与动态拼接的逐条 RV-* Prompt，不得跳过 Phase 1（engineering_baseline）。
-  - 允许在 Phase 2 并发执行 4 个聚类维度（business_acceptance / code_quality / security_architecture / ui_ux_experience），每个维度 submit 时必须在 checks[] 中对全部激活 RV-* 逐条交账（含 business_acceptance 中的 RV-BIZ-05 预期 vs 实际旅程与 8 大反模式、code_quality 中的 RV-REACT-01..02 与 RV-SMELL-01..10、ui_ux_experience 中的无源码盲测 RV-UI-05、RV-BOMB-01..03、RV-UI-01..04 及 14 组 70 条 meta.ux_coverage），支持叠加项目/私有/CLI overlay 配置且不绕过硬门禁。
+  - Phase 1 的工程底线完成后解锁 ui_ux_experience；各维度提交时在 checks[] 对全部激活 RV-* 逐条交账。UI/UX 属于项目审查范围时，单维度和合批执行者都必须读取 engineering-ui-ux-audit 并按 R01–R13 审计；快速档按影响范围执行，标准与完整档提交 14 组 70 条 meta.ux_coverage。
   - 在质检推进过程中及时体现已完成/进行中/受阻的过程进度日志（如每个维度或 Phase 完成后回报进度），并持久化到 events.jsonl 与 progress.log。
-  - 每条 finding 必须带具体 rule_id（RV-* 或 UX-*）；ui_ux_experience 内先判 Bombadil 状态探索（工具缺失/未隔离强制 BLOCKED 禁标 N/A）再执行陌生语言检查（UX-VIS-09）与 70 条 UX-* 走查。
-  - 全部必检维度与规则完成后通过 scripts/review_runner.py finalize 生成证据包、联动 gate_check 给出确定性裁决，并产出可读的 HTML 报告（report.html，按维度讲清待优化点）；若中途因 P0/P1 提前阻断，使用 --early-stop 并保留未执行维度。
+  - UI 维度在观察产品前推导预期旅程。完成适用的无源码盲测和 Bombadil 后核验观测证据。状态图、实际旅程和 R01–R13 覆盖提交到 meta.ui_ux_review；设计发现用 RV-UI-* 或 UX-* 做主规则，保留关联的设计规则、现状与优化对照及复验条件。
+  - 全部必检维度与规则完成后通过 scripts/review_runner.py finalize 生成证据包、联动 gate_check 给出裁决，并把 UI/UX 证据、建议与复验条件汇入同一份 report.html；若因 P0/P1 提前阻断，使用 --early-stop 并保留未执行维度。
   - 修复阻断问题后，通过 scripts/review_runner.py recheck 进入新一轮增量复审，定点复验上一轮带 rule_id 的 Findings。
 must_not:
   - 不绕过 review_runner.py 直接口头宣布“审完了可以上线”。

@@ -25,11 +25,13 @@ metadata:
 | 拆功能、实施计划、worktree、分工 | `engineering-execution-planning` |
 | 实现、修 bug、迁移、接接口、跑验证 | `engineering-build-verify` |
 | 重构、清理、模块化、技术债 | `engineering-refactoring` |
-| review、PR、合并、验收、发布、上线 | `engineering-review-release` |
-| 界面哪里不好、UI/UX 评判或验收、无障碍、交互体验 | `engineering-ui-ux-audit` |
+| 项目 review、PR、合并、验收、发布、上线 | `engineering-review-release` |
+| 只审界面、无障碍或交互体验 | `engineering-ui-ux-audit` |
 | RPA、OCR、CV、LLM 流水线、浏览器自动化、数据分析 | `engineering-automation-playbooks` |
 | 面试、入职、组织、SOP、非软件产物、项目估算 | `engineering-organization-systems` |
 | 明确要求记录 lesson、沉淀 pattern、升级 Skill | `engineering-skill-evolution` |
+
+项目 Review 涉及 UI/UX 时，在整体验收中执行 `engineering-ui-ux-audit`，将结果汇入总报告。
 
 拿不准时：说出你的判断和缺什么信息，问一个问题，不实现。
 

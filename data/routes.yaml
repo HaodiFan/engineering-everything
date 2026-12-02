@@ -113,6 +113,7 @@ routes:
     signals: ["review", "PR", "merge", "release", "发布", "验收", "门禁", "上线"]
     fuzzy_examples:
       - "review 这个 PR，判断能不能 merge"
+      - "review 整个项目，包含用户界面与交互体验"
     stages: ["7", "8"]
     conflicts: ["build", "refactor"]
     fallback: build
@@ -146,7 +147,7 @@ routes:
       - skills/engineering-ui-ux-audit/references/ui-ux-rules.md
       - skills/engineering-ui-ux-audit/references/ui-ux-verification.md
       - skills/engineering-ui-ux-audit/references/bombadil.md
-      - skills/engineering-ui-ux-audit/references/ui-ux-playbook.md
+      - skills/engineering-ui-ux-audit/references/review-pipeline.md
   - id: automation
     skill: engineering-automation-playbooks
     priority: 40

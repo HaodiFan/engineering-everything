@@ -56,6 +56,7 @@ flowchart LR
   C --> H["Refactor"]
   C --> I["Review / Release"]
   C --> U["UI/UX Audit"]
+  I -->|涉及界面或交互| U
   C --> J["Automation"]
   C --> K["Organization / Project Ops"]
   C --> L["Skill Evolution"]
@@ -69,7 +70,7 @@ flowchart LR
 
 - **脚本驱动聚类维度评审与 HTML 报告**（`scripts/review_runner.py` + `scripts/review_report_html.py` + `data/review_pipeline.json` + `references/review-rules.md` + `references/user-journey.md`）：默认基线采用 **2 阶段零等待并发 DAG + 单批次合批（`--dispatch auto|bundle|parallel`）+ 三档智能 Profile（`fast`/`standard`/`full`）+ 9 大领域技术栈按需挂载（`web_ui` / `desktop_app` / `mobile_app` / `browser_extension` / `data_automation` / `backend_api` / `ai_agent` / `cli_sdk_tool` / `infra_devops`，不涉及则 `AUTO_NA` 零干扰）**，覆盖 **6 个正交 Review 维度、55 条稳定编号原子规则（50 条核心 + 5 条技术栈专项 `RV-DESK-01`/`RV-MOB-01`/`RV-DATA-01`/`RV-EXT-01`/`RV-INFRA-01`）**及 14 组 70 条 `UX-*` 结构化覆盖（支持 `--ux-all-pass` 一键展开）；默认生成 Pointer-First 瘦身 Prompt 与单批次 `bundle_batch.md`（一次读 diff、一次 `submit-batch` 落盘，Prompt 体积降低 54%–77%），支持 Delta 增量复审（剔除 merge commit 噪音并继承上轮 PASS）、四层 Overlay 动态叠加、物理无源码盲测（`ui_ux_experience.blind.md`）与默认 HTML 可视化报告 **`report.html`**。协议见 `references/review-pipeline.md`。
 - **代码评审**（`engineering-review-release`）：问题先行，行为正确性与回归风险优先，再查坏味道与可维护性（联动 `references/refactoring-rules.md`）、测试缺口与密钥风险。React 项目在 `code_quality` 维度内自动激活开源 [React Doctor](https://github.com/millionco/react-doctor) 只扫改动范围，默认不上传遥测、不做第三方供应链扫描；工具结果当线索重定级。用法见 `references/react-doctor.md`。
-- **界面评判**（`engineering-ui-ux-audit`）：按 14 组 70 条编号规则逐条判断 通过 / 不通过 / 不适用 / 未验证，含陌生语言自解释检查（`UX-VIS-09`）、无源码盲测用户旅程走查（`RV-UI-05`）与 Bombadil 前置状态探索；支持零配置自动加载 `DESIGN.md` / `.evolution/design-principles/*.md` / `$EE_PRIVATE_ASSETS/design-principles/*.md` 优秀 UI 设计理念（另附 `data/review_overlays/ui-design-philosophy.example.json` 规则化预设模板）；不打审美分，截图证明不了的一律标未验证。团队交付时作为 Phase 2 `ui_ux_experience` 维度交回评审汇总。
+- **UI/UX 设计审计**（`engineering-ui-ux-audit`）：项目 Review 涉及界面或交互时，在 Phase 1 的 `ui_ux_experience` 维度执行 R01–R13。按范围复用无源码盲测、Bombadil、70 条 UX 规则和项目设计规范。状态截图、预期与实际旅程、现状与优化对照、复验条件进入同一份 `report.html`。只审界面时也可独立调用。
 
 ## Delivery Gates（开发 SkillOS）
 
