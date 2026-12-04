@@ -200,6 +200,18 @@ def load_base_config() -> dict[str, Any]:
     return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
 
 
+def discover_verification_kits(target: Path) -> list[dict[str, Any]]:
+    script = EE_ROOT / "scripts" / "verify_kit.py"
+    if not script.is_file() or not target.exists():
+        return []
+    spec = importlib.util.spec_from_file_location("ee_verify_kit", script)
+    if spec is None or spec.loader is None:
+        return []
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.discover_kits(target)
+
+
 def load_gate_check_module() -> Any:
     path = EE_ROOT / "scripts" / "gate_check.py"
     spec = importlib.util.spec_from_file_location("ee_gate_check", path)
@@ -1115,6 +1127,7 @@ def detect_repo_and_signals(
             "governance_docs": governance_docs,
             "private_assets_sources": private_assets_sources,
             "design_principle_docs": design_principle_docs,
+            "verification_kits": discover_verification_kits(target),
             "bombadil_cli_on_path": shutil.which("bombadil"),
         },
         "file_buckets": {
@@ -1737,6 +1750,14 @@ def stitch_lane_prompt(
             + ", ".join(f"`{d['name']}` ({d['layer']})" for d in design_docs)
             + "（全文已自动注入下方第 6 节；评审时须对照核验并设 `meta.company_cases_loaded = true`）"
         )
+    vkits = repo_ctx.get("verification_kits") or []
+    if vkits and ("ui_ux_audit" in vals or lane_id in ("engineering_baseline", "baseline_gate")):
+        lines.append("- **项目级 Verification Kit（优先用于 Launch / Doctor / Drive / Evidence / Cleanup）**:")
+        for k in vkits:
+            feats = ", ".join(k.get("features") or []) or "无 feature map"
+            state_tag = k.get("state", "draft")
+            warn = "（⚠ 仍为 draft/invalid，未实跑前不得冒充已验证工具）" if state_tag != "verified" else "（已实跑验证）"
+            lines.append(f"  - `{k['name']}` [{state_tag}]{warn} → `{k['path']}`（features: {feats}）")
 
     ds = manifest.get("diff_stats", {})
     if ds:
@@ -2157,6 +2178,14 @@ def stitch_bundle_prompt(
     if ref_lines or custom_ref_blocks:
         lines.extend(["", "## 3. 规范参考索引（Pointer-First 去重列表，按需查阅）", *ref_lines])
         lines.extend(custom_ref_blocks)
+
+    vkits = repo_ctx.get("verification_kits") or []
+    if vkits:
+        lines.extend(["", "### 项目级 Verification Kit（Launch / Doctor / Drive / Evidence / Cleanup）"])
+        for k in vkits:
+            state_tag = k.get("state", "draft")
+            warn = "（⚠ 仍为 draft/invalid，不可冒充已验证工具）" if state_tag != "verified" else "（已实跑验证）"
+            lines.append(f"- `{k['name']}` [{state_tag}]{warn} → `{k['path']}`")
 
     design_docs = repo_ctx.get("design_principle_docs") or []
     if design_docs and any_ui_or_journey:

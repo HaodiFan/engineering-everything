@@ -91,6 +91,24 @@
       "status": "active",
       "recurrence_count": 1,
       "source_incident": "6c7387f (EvoZeus CoEvolve harness)"
+    },
+    {
+      "rule_id": "EE-ENF-11",
+      "rule": "Project Verification Kits (verify-<app>/) require all 6 sections, feature maps, no kill-by-name in Cleanup, and a live-run receipt confirming evidence survived cleanup.",
+      "fix_level": "lint_ci",
+      "enforcer": "scripts/verify_kit.py::validate_kit",
+      "status": "active",
+      "recurrence_count": 1,
+      "source_incident": "v0.23.0 project verification kit contract"
+    },
+    {
+      "rule_id": "EE-ENF-12",
+      "rule": "Blind A/B skill evals scrub meta-tokens from candidate prompts, randomize Judge labels via sealed_key.json, and measure compliance from actual transcript file reads.",
+      "fix_level": "lint_ci",
+      "enforcer": "scripts/eval_runner.py::check_compliance",
+      "status": "active",
+      "recurrence_count": 1,
+      "source_incident": "v0.23.0 executable blind A/B eval harness"
     }
   ]
 }

@@ -6,7 +6,16 @@ Wrapper harness migrations are recorded under `.evozeus-wrapper/docs/migrations/
 
 ## [Unreleased]
 
-- Release `v0.22.0`: moved the entries below under the version header and added `release-notes-v0.22.0.md`.
+- Release `v0.23.0`: moved the entries below under the version header and added `release-notes-v0.23.0.md`.
+
+## [v0.23.0] - 2026-12-04
+
+### Skill changes
+
+- Project Verification Kit (`verify-<app>/`) & Executable Blind A/B Eval Runner (`0.23.0`):
+  - **Project Verification Kit** (`scripts/verify_kit.py`, `references/project-verification-kit.md`): scaffolds `verify-<app>/` with 6 required sections (`Launch`, `Doctor`, `Drive`, `Evidence`, `Cleanup`, `Helpers`), feature maps (`Sub-features` / `How to get to it` / `Driving it` / `Gotchas`), and draft-by-default `last_run.json`; rejects process-name kills (`killall` / `pkill -f`) and missing post-cleanup evidence; auto-discovered by `review_runner.py init` and injected into `engineering_baseline` and `ui_ux_experience` prompts.
+  - **Asymmetric-blind A/B Eval Runner** (`scripts/eval_runner.py`, `references/blind-eval-protocol.md`): generates sanitized organic candidate prompts (`tasks/<id>.md`), per-scenario randomized labels in `sealed_key.json`, anonymized Judge packets (`build-judge`, rejecting leaked variant names), transcript-only compliance audits (`check-compliance`, parsing real file-open tool calls instead of prose self-reports), and unblinded A/B KPI aggregation (`aggregate`).
+  - **Rule enforcers & tests**: expanded `data/rule_enforcers.json` to 12/12 enforced active rules (`enforced_ratio = 100%`) and added `tests/test_verify_kit_and_eval.py` (106 passing tests total).
 
 ## [v0.22.0] - 2026-12-04
 

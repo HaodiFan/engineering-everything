@@ -2,7 +2,7 @@
 name: engineering-ui-ux-audit
 description: Use when auditing, accepting, or improving a UI, interaction, workflow, prototype, or screenshot, comparing design alternatives, and when a project, PR, delivery, or release review covers user-facing experience.
 metadata:
-  version: 0.22.0
+  version: 0.23.0
 ---
 
 # UI/UX Review
@@ -94,6 +94,7 @@ R01–R13 是 13 个审查视角，编号保持不变。完整定义、红线部
 - `references/ui-ux-evaluation.md`：出现重大改动、需要比较候选方案或提交 `evaluation` 时读。
 - `references/ui-ux-rules.md`：Evaluate 阶段逐条核验 70 条 UX 规则时读；`references/ui-ux-rules-short.md` 用于快速定位规则编号时读。
 - `references/ui-ux-verification.md`：执行陌生语言、灰阶、可访问性等诊断或确认阈值时读。
+- `references/project-verification-kit.md`：目标产品存在或需要建立 `verify-<app>/`（启动、驱动、留证与清理）时读。
 - `references/ui-ux-visual-system.md`、`references/ui-ux-user-flows.md`：需要视觉机制、组件状态或交互流程背景时读。
 - `references/user-journey.md`：命中旅程、信息架构或工作流变更时读。
 - `references/review-pipeline.md`、`references/review-rules.md`：接入 EE 评审流水线、提交结构化结果时读。

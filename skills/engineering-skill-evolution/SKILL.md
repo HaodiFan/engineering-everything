@@ -2,7 +2,7 @@
 name: engineering-skill-evolution
 description: Use when evolving a skill, capturing lessons, promoting patterns, changing routes, updating references, installing skills, validating skill packages, or publishing skill releases.
 metadata:
-  version: 0.22.0
+  version: 0.23.0
 ---
 
 # Engineering Skill Evolution / Skill 自进化
@@ -77,6 +77,7 @@ Skill 升级不是继续堆理念，而是把纠偏分成 lesson、pattern、ref
 
 - `references/self-evolution-harness.md`：进入本 Skill 就读，自进化流程和 gate。
 - `references/structured-correction.md`：做 `/correct` 结构化纠偏、写 `regression_proof`、维护规则→执行者表或查看 `.evolution/metrics.jsonl` 进化指标时就读。
+- `references/blind-eval-protocol.md`：用 `scripts/eval_runner.py` 跑新旧 Skill 版本盲测 A/B 对照、Judge 评分与 Transcript 遵守度核查时就读。
 - `references/lessons.md`：要查重、追加 L1 lesson 时。
 - `references/patterns-skill.md`：要 promote 成 L2 pattern 时。
 - `references/prompts-guide.md`：要用 capture / promote prompt 工作流时。
