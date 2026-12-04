@@ -6,7 +6,20 @@ Wrapper harness migrations are recorded under `.evozeus-wrapper/docs/migrations/
 
 ## [Unreleased]
 
-- Release `v0.19.0`: moved the entries below under the version header and added `release-notes-v0.19.0.md`.
+- Release `v0.20.0`: moved the entries below under the version header and added `release-notes-v0.20.0.md`.
+
+## [v0.20.0] - 2026-12-04
+
+### Skill changes
+
+- UI/UX Review: Objectives, Gates & Evaluation (`0.20.0`):
+  - **Design philosophy first**: `engineering-ui-ux-audit` now opens with five design principles (express inherent business complexity; specs bound, not dictate; no standalone "fewer elements / more whitespace / uniform style" goals; every change preserves what the As-Is got right and states gain and cost; passing gates is not excellence).
+  - **Three independent layers**: `references/ui-ux-objectives.md` (O1–O8 positive objectives with 1/3/5 anchors, tensions and scenario weights), `references/ui-ux-gates.md` (rule nature taxonomy: fact / safety / functional / semantic red lines, scoped project contracts with exception approval, principles, heuristics, diagnostics; nature declared for all 70 `UX-*` rules and R01–R13), `references/ui-ux-evaluation.md` (As-Is + refine + alternative candidate comparison, declared weights, evidence-backed scores, gate-first and no-core-regression decision rules).
+  - **Finder ≠ designer**: `references/ui-ux-patterns.md` rewrites reflex fixes into design questions and maps object relations / user intent to expression mechanisms with scoped pattern guidance.
+  - **Six-step protocol**: Understand → Observe → Evaluate → Explore → Compare → Decide; full comparison only for major changes.
+  - **Recalibrated red lines** (IDs unchanged): semantic container nesting, information-gain-based Logo/text rule, R13 → no valueless complexity transfer, R05 → spatial responsibility stability with project contracts, `UX-VIS-09` → diagnostic for basic interactions (`RV-UI-02` N/A-able when cues unchanged), `UX-META-03` → bans unanchored scores rather than scoring.
+  - **Script contract**: `review_runner.py` adds `validate_design_evaluation` (`finding_kind`, `change_scope`, `meta.ui_ux_review.evaluation.decisions[]`), prompt guidance and meta template; `review_report_html.py` renders a design decision matrix and As-Is strengths. Legacy payloads remain valid.
+  - **Evals & tests**: new scenario `ui-ux-design-comparison-preserves-strengths`; new `tests/test_design_evaluation.py` (20 tests) plus CLI coverage for unreferenced major findings.
 
 ## [v0.19.0] - 2026-11-25
 

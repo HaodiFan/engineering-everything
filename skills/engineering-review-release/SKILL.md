@@ -2,7 +2,7 @@
 name: engineering-review-release
 description: Use when reviewing code, PRs, merge readiness, CI failures, release risk, rollback plans, or deciding whether a change is safe to ship.
 metadata:
-  version: 0.19.0
+  version: 0.20.0
 ---
 
 # Engineering Review Release / Review 与发布
@@ -35,7 +35,7 @@ metadata:
        - **维度 2 `business_acceptance`**（`RV-BIZ-01`..`05`）：业务闭环、AC 一手证据、异常/负向路径、回归对账与旅程反模式 `RV-BIZ-05`。
        - **维度 3 `code_quality`**（`RV-REACT-01..02` + `RV-BUG-01..05` + `RV-TEST-01` + `RV-SMELL-01..10`）：React 增量体检、正确性/边界、测试缺口与 10 条坏味道。
        - **维度 4 `security_architecture`**（`RV-SEC-01..05` + `RV-ARCH-01..04` + `RV-DX-01` + `RV-AI-01`，不可禁用）：安全脱敏（必检）与按子信号精准激活的鉴权/架构/DX/AI 规则。
-       - **维度 5 `ui_ux_experience`**（仅依赖维度 1）：按派发提示加载并执行 [`engineering-ui-ux-audit`](../engineering-ui-ux-audit/SKILL.md)。先独立推导预期旅程；命中 `RV-UI-05` 时先执行隔离的无源码盲测，随后执行适用的 Bombadil 和 R01–R13 状态及设计审计。状态图、旅程、现状与优化对照、发现和复验条件随本维度提交并进入总报告。快速档按变更范围执行，免交 14 组矩阵；标准与完整档保留 70 条 UX 规则覆盖。
+       - **维度 5 `ui_ux_experience`**（仅依赖维度 1）：按派发提示加载并执行 [`engineering-ui-ux-audit`](../engineering-ui-ux-audit/SKILL.md)。先独立推导预期旅程；命中 `RV-UI-05` 时先执行隔离的无源码盲测，随后执行适用的 Bombadil 和三层设计评审（正向目标、硬门禁、方案比较），R01–R13 作为审查视角逐条记录。状态图、旅程、现状优势、现状与优化对照、重大改动的方案比较、发现和复验条件随本维度提交并进入总报告。快速档按变更范围执行，免交 14 组矩阵；标准与完整档保留 70 条 UX 规则覆盖。
 3. **阶段 2：上线发布准备与确定性总决（Phase 2 + `finalize`）**：
    - 命中发布/交付/L2+ 时完成 **维度 6 `release_readiness`**（`RV-REL-01`..`03`：业务侧就绪、技术侧放量/监控/已验证回滚、PR/文档生命周期）。
    - 运行 `finalize --run <run_dir>`：核验全维度全规则无漏检、指纹未漂移、L1+ 独立验收人（`reviewer != dri`），自动调用 `scripts/gate_check.py` 机检并产出 **`report.html` + `report.md`**。已有 P0/P1 阻断可跑 `finalize --early-stop --reason "..."`。

@@ -134,16 +134,20 @@ routes:
     priority: 75
     direct_call_allowed: true
     aliases: ["/ui-audit", "/ux-review"]
-    signals: ["UI", "UX", "界面", "页面哪里不好", "体验", "交互", "无障碍", "视觉"]
+    signals: ["UI", "UX", "界面", "页面哪里不好", "体验", "交互", "无障碍", "视觉", "设计方案比较", "优化设计"]
     fuzzy_examples:
       - "帮我看看这个页面哪里不好"
       - "这个界面能不能验收"
+      - "这两个设计方案哪个更好"
     stages: ["7"]
     conflicts: ["review-release", "product"]
     fallback: review-release
     handoff_to: ["review-release", "build"]
-    eval_cases: ["ui-ux-audit-evidence-boundary", "bombadil-screenshot-not-applicable", "ui-self-explanation-unfamiliar-language"]
+    eval_cases: ["ui-ux-audit-evidence-boundary", "bombadil-screenshot-not-applicable", "ui-self-explanation-unfamiliar-language", "ui-ux-design-comparison-preserves-strengths"]
     references:
+      - skills/engineering-ui-ux-audit/references/ui-ux-objectives.md
+      - skills/engineering-ui-ux-audit/references/ui-ux-gates.md
+      - skills/engineering-ui-ux-audit/references/ui-ux-evaluation.md
       - skills/engineering-ui-ux-audit/references/ui-ux-rules.md
       - skills/engineering-ui-ux-audit/references/ui-ux-verification.md
       - skills/engineering-ui-ux-audit/references/bombadil.md

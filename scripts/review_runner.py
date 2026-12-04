@@ -92,6 +92,11 @@ UX_GROUPS: list[tuple[str, str, int]] = [
 UX_RULE_ID_RE = re.compile(r"^UX-[A-Z0-9]+-\d{2}$")
 UI_DESIGN_RULE_IDS = tuple(f"R{i:02d}" for i in range(1, 14))
 UI_DESIGN_STATUSES = ("PASS", "FAIL", "N/A", "UNVERIFIED")
+DESIGN_OBJECTIVE_IDS = tuple(f"O{i}" for i in range(1, 9))
+DESIGN_FINDING_KINDS = ("gate", "quality", "enhancement")
+DESIGN_CHANGE_SCOPES = ("local", "major")
+DESIGN_CANDIDATE_KINDS = ("as_is", "refine", "alternative")
+DESIGN_FORBIDDEN_SCORE_KEYS = ("total_score", "overall_score", "weighted_score")
 
 WALKTHROUGH_OBSERVATION_KEYS: list[tuple[str, str]] = [
     ("entry_clarity", "首次进入是否知道从哪里开始"),
@@ -1408,10 +1413,12 @@ def ui_audit_instructions(run_dir: Path, round_num: int) -> list[str]:
     skill = EE_ROOT / "skills" / "engineering-ui-ux-audit" / "SKILL.md"
     artifacts = round_dir(run_dir, round_num) / "artifacts" / "ui-ux"
     return [
-        f"- **必读 Skill**：读取并执行 `{skill}`，按本次范围逐条给出 R01–R13 的结论与证据。",
-        "- 先独立推导 PSPS 与预期旅程，再完成适用的无源码盲测和 Bombadil，复用证据进行状态探索和设计核验。局部变更按影响范围裁剪，缺证据标未验证。",
+        f"- **必读 Skill**：读取并执行 `{skill}` 的三层评审（O1–O8 正向目标 / 硬门禁 / 方案比较），按本次范围逐条给出 R01–R13 的结论与证据。",
+        "- 按 Understand → Observe → Evaluate → Explore → Compare → Decide 执行：先写设计简报并独立推导 PSPS 与预期旅程，再完成适用的无源码盲测和 Bombadil，复用证据进行状态探索和设计核验。局部变更按影响范围裁剪，缺证据标未验证。",
+        "- **门禁与质量分开**：只有事实 / 安全 / 功能 / 语义红线和适用范围内的已批准项目契约可判 `FAIL`；设计原则问题标 `finding_kind: quality`，启发式偏好不单独判错。在 `meta.ui_ux_review.strengths` 列出现状中应保留的正确设计。",
+        "- **重大改动先比较再决定**：信息架构、核心组件范式、用户旅程或主工作区结构的改动标 `change_scope: major`，先写设计问题，再在 `meta.ui_ux_review.evaluation.decisions[]` 提交现状（`as_is`）、原范式改良（`refine`）与替代范式（`alternative`）候选，事先声明 O1–O8 权重，逐项 1–5 分并附证据；写明 `preserved`、`gains`、`regressions`、`cost_risk`、`recheck`，核心维度退化设 `escalate: true`。不提交综合分。",
         "- 在 `meta.ui_ux_review` 提交范围、状态图、实际与预期旅程、对标和 R01–R13 覆盖，每项引用稳定的状态、证据或发现 ID。同步在 `RV-UI-03` 记录设计审查结论。核心体验缺证据时标 `BLOCKED`。",
-        "- **AS-IS / TO-BE**：为每个设计发现填写 `finding_id`，用已有 `RV-UI-*` 或 `UX-*` 作为 `rule_id`，在 `design_rules` 保留全部关联的 R01–R13 编号。写明 `as_is`、`to_be`、`verification`、严重度依据及影响，优化示意标注未实施、未验证。",
+        "- **AS-IS / TO-BE**：为每个设计发现填写 `finding_id`、`finding_kind`、`change_scope`，用已有 `RV-UI-*` 或 `UX-*` 作为 `rule_id`，在 `design_rules` 保留全部关联的 R01–R13 编号。写明 `as_is`、`to_be`（重大改动引用决策 ID）、`verification`、严重度依据及影响，优化示意标注未实施、未验证。",
         f"- 状态截图及现状/优化 PNG 放入 `{artifacts}`。以相对 run 目录的路径填写 `meta.ui_ux_review.screenshots`（状态 ID → PNG）及 findings 的 `as_is_image` / `to_be_image`。无法渲染时保留带限制说明的文本线框或流程对照。",
     ]
 
@@ -1457,8 +1464,27 @@ def _lane_meta_example(
                 "state_graph": "状态 ID | 作用域 | 截图 ID | 动作 → 下一状态 | 覆盖边界；逐状态主任务、视觉权重、LV 层级及布局契约",
                 "journeys": "旅程 ID | PSPS | 预期路径 | 实际状态序列 | 差距 | 成功条件",
                 "benchmarks": "对标来源、实际观察、可迁移机制与边界",
+                "strengths": "现状中正确表达业务、必须保留的设计",
                 "coverage": {"R01": {"status": "PASS | FAIL | N/A | UNVERIFIED", "note": "证据、发现或理由；同样补齐 R02–R13"}},
                 "screenshots": {},
+                "evaluation": {"decisions": [{
+                    "decision_id": "D01",
+                    "question": "仅 change_scope=major 时必填：设计问题（不是修法）",
+                    "finding_ids": ["F01"],
+                    "weights": {"O1": 3, "O3": 3, "O5": 2},
+                    "candidates": [
+                        {"candidate_id": "C0", "kind": "as_is", "label": "现状", "strengths": [], "gate_violations": [],
+                         "scores": {"O1": {"score": 4, "evidence": "状态/截图/旅程证据"}}},
+                        {"candidate_id": "C1", "kind": "refine | alternative", "label": "候选", "gate_violations": [], "scores": {}},
+                    ],
+                    "chosen": "C1",
+                    "preserved": ["从现状保留的正确设计"],
+                    "gains": "按维度写增益与证据",
+                    "regressions": [{"dimension": "O5", "justification": "取舍理由"}],
+                    "cost_risk": "实现、迁移、再学习成本与未验证假设",
+                    "escalate": False,
+                    "recheck": "可观察的复验条件",
+                }]},
             },
         })
         if require_ux_matrix:
@@ -2102,6 +2128,160 @@ def stitch_bundle_prompt(
     return "\n".join(lines) + "\n"
 
 
+def _nonempty_str(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def validate_design_evaluation(lane_id: str, review: Any, findings: list[Any]) -> list[str]:
+    """Layer 3 contract: major design changes must be compared against the As-Is with anchored O1–O8 scores."""
+    errors: list[str] = []
+    prefix = f"{lane_id}: meta.ui_ux_review.evaluation"
+    finding_ids: set[str] = set()
+    major_ids: set[str] = set()
+    for idx, finding in enumerate(findings):
+        if not isinstance(finding, dict):
+            continue
+        fid = finding.get("finding_id")
+        if _nonempty_str(fid):
+            finding_ids.add(fid)
+        kind = finding.get("finding_kind")
+        if kind is not None and kind not in DESIGN_FINDING_KINDS:
+            errors.append(f"{lane_id}: findings[{idx}].finding_kind must be one of {', '.join(DESIGN_FINDING_KINDS)}")
+        scope = finding.get("change_scope")
+        if scope is not None and scope not in DESIGN_CHANGE_SCOPES:
+            errors.append(f"{lane_id}: findings[{idx}].change_scope must be one of {', '.join(DESIGN_CHANGE_SCOPES)}")
+        if scope == "major":
+            if not _nonempty_str(fid):
+                errors.append(f"{lane_id}: findings[{idx}] with change_scope=major requires finding_id")
+            else:
+                major_ids.add(fid)
+
+    evaluation = review.get("evaluation") if isinstance(review, dict) else None
+    if evaluation is None:
+        if major_ids:
+            errors.append(f"{prefix} is required for major design changes: {', '.join(sorted(major_ids))}")
+        return errors
+    decisions = evaluation.get("decisions") if isinstance(evaluation, dict) else None
+    if not isinstance(decisions, list) or not decisions:
+        errors.append(f"{prefix}.decisions must be a non-empty list")
+        return errors
+
+    referenced: set[str] = set()
+    for didx, decision in enumerate(decisions):
+        dp = f"{prefix}.decisions[{didx}]"
+        if not isinstance(decision, dict):
+            errors.append(f"{dp} must be an object")
+            continue
+        for key in ("decision_id", "question", "recheck"):
+            if not _nonempty_str(decision.get(key)):
+                errors.append(f"{dp}.{key} is required")
+        linked = decision.get("finding_ids", [])
+        if not isinstance(linked, list):
+            errors.append(f"{dp}.finding_ids must be a list")
+            linked = []
+        for fid in linked:
+            if fid not in finding_ids:
+                errors.append(f"{dp}.finding_ids references unknown finding '{fid}'")
+            referenced.add(fid)
+
+        weights = decision.get("weights")
+        dims: list[str] = []
+        if not isinstance(weights, dict) or not weights:
+            errors.append(f"{dp}.weights must declare applicable O1–O8 dimensions before scoring")
+            weights = {}
+        for dim, weight in weights.items():
+            if dim not in DESIGN_OBJECTIVE_IDS:
+                errors.append(f"{dp}.weights has unknown dimension '{dim}' (use O1–O8)")
+            elif weight not in (1, 2, 3) or isinstance(weight, bool):
+                errors.append(f"{dp}.weights.{dim} must be 1, 2 or 3")
+            else:
+                dims.append(dim)
+
+        candidates = decision.get("candidates")
+        if not isinstance(candidates, list) or len(candidates) < 2:
+            errors.append(f"{dp}.candidates must include the As-Is and at least one alternative")
+            continue
+        by_id: dict[str, dict[str, Any]] = {}
+        kinds: list[str] = []
+        for cidx, cand in enumerate(candidates):
+            cp = f"{dp}.candidates[{cidx}]"
+            if not isinstance(cand, dict):
+                errors.append(f"{cp} must be an object")
+                continue
+            cid = cand.get("candidate_id")
+            if not _nonempty_str(cid) or cid in by_id:
+                errors.append(f"{cp}.candidate_id must be a unique non-empty string")
+                continue
+            by_id[cid] = cand
+            kind = cand.get("kind")
+            if kind not in DESIGN_CANDIDATE_KINDS:
+                errors.append(f"{cp}.kind must be one of {', '.join(DESIGN_CANDIDATE_KINDS)}")
+            kinds.append(str(kind))
+            for bad in DESIGN_FORBIDDEN_SCORE_KEYS:
+                if bad in cand:
+                    errors.append(f"{cp}.{bad} is not accepted; the report computes the weighted reference score")
+            if not isinstance(cand.get("gate_violations", []), list):
+                errors.append(f"{cp}.gate_violations must be a list")
+            scores = cand.get("scores")
+            if not isinstance(scores, dict):
+                errors.append(f"{cp}.scores must score every declared dimension")
+                continue
+            for dim in sorted(set(scores) - set(dims)):
+                errors.append(f"{cp}.scores.{dim} is not a declared weighted dimension")
+            for dim in dims:
+                entry = scores.get(dim)
+                score = entry.get("score") if isinstance(entry, dict) else None
+                if not isinstance(score, int) or isinstance(score, bool) or not 1 <= score <= 5:
+                    errors.append(f"{cp}.scores.{dim}.score must be an integer 1–5")
+                elif not _nonempty_str(entry.get("evidence")):
+                    errors.append(f"{cp}.scores.{dim}.evidence is required (anchor-based judgement needs observable evidence)")
+        if kinds.count("as_is") != 1:
+            errors.append(f"{dp}.candidates must contain exactly one kind=as_is candidate")
+
+        chosen_id = decision.get("chosen")
+        chosen = by_id.get(chosen_id) if isinstance(chosen_id, str) else None
+        if chosen is None:
+            errors.append(f"{dp}.chosen must reference a candidate_id")
+            continue
+        if chosen.get("gate_violations"):
+            errors.append(f"{dp}.chosen candidate '{chosen_id}' violates design gates and cannot be selected")
+        if chosen.get("kind") == "alternative" and "refine" not in kinds:
+            errors.append(f"{dp} chooses an alternative paradigm without comparing a kind=refine candidate that keeps the As-Is paradigm")
+        as_is = next((c for c in by_id.values() if c.get("kind") == "as_is"), None)
+        if chosen is as_is:
+            continue
+        preserved = decision.get("preserved")
+        if not isinstance(preserved, list) or not any(_nonempty_str(p) for p in preserved):
+            errors.append(f"{dp}.preserved must list what the change keeps from the As-Is")
+        if not _nonempty_str(decision.get("gains")):
+            errors.append(f"{dp}.gains must state evidence-based improvements over the As-Is")
+        if as_is is None:
+            continue
+        justified = {
+            r.get("dimension") for r in decision.get("regressions", []) or []
+            if isinstance(r, dict) and _nonempty_str(r.get("justification"))
+        }
+        core_regressed = []
+        for dim in dims:
+            try:
+                before = as_is["scores"][dim]["score"]
+                after = chosen["scores"][dim]["score"]
+            except (KeyError, TypeError):
+                continue
+            if not (isinstance(before, int) and isinstance(after, int)) or after >= before:
+                continue
+            if dim not in justified:
+                errors.append(f"{dp}.regressions must justify {dim} ({before} → {after}) against the As-Is")
+            if weights.get(dim) == 3:
+                core_regressed.append(dim)
+        if core_regressed and decision.get("escalate") is not True:
+            errors.append(f"{dp} regresses core dimension(s) {', '.join(core_regressed)}; set escalate=true for a human decision")
+
+    for fid in sorted(major_ids - referenced):
+        errors.append(f"{lane_id}: major finding '{fid}' must be compared in meta.ui_ux_review.evaluation.decisions[].finding_ids")
+    return errors
+
+
 def validate_lane_submission(
     run_dir: Path,
     manifest: dict[str, Any],
@@ -2325,6 +2505,7 @@ def validate_lane_submission(
                         errors.append(f"{lane_id}: failed design rule {rid} requires a matching finding in findings[].design_rules")
             if status == "PASS" and not has_design_evidence:
                 errors.append(f"{lane_id}: PASS requires observed design evidence (use BLOCKED when evidence is unavailable)")
+        errors.extend(validate_design_evaluation(lane_id, review, findings if isinstance(findings, list) else []))
 
     if "ui_ux_audit" in vals and any(r.startswith("RV-UI-") for r in active_rules):
         mat = str(meta.get("material_type", "")).strip()

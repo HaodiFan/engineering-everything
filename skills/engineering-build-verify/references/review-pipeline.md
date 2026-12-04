@@ -123,7 +123,7 @@ python3 <源仓库>/scripts/review_runner.py catalog --target . --overlay ./cust
   2. **6 维度总览网格**：每个维度的业务问题、状态标签、待优化条数、规则通过率，点击直达该维度详情。
   3. **按维度拆解的“要优化什么”**：支持按严重度（阻断/重要/一般/建议）与维度筛选；每条优化项以卡片讲清 **严重度 + 规则编号 + 位置 + 现象问题 + 业务/用户影响 + 建议改法 + 复验条件**；无问题的维度明确展示“本维度暂无待优化项”；存在测试缺口或未验证项的维度单独高亮补证方法。
   4. **可折叠逐条规则明细（按子分组）与过程时间线**：默认折叠不喧宾夺主，点开即可核对 48 条 `RV-*` 逐条交账证据与 `progress.log` 执行记录。
-- **界面设计审计**：维度 5 展示 `meta.ui_ux_review`（`scope`、`state_graph`、`journeys`、`benchmarks`、`coverage` 和按状态编号的 `screenshots`）。设计发现用已有 `rule_id`，并提交 `finding_id`、`design_rules`、`as_is`、`to_be`、`verification`；位置、现象、影响与改法仍使用通用字段。截图和优化 PNG 写入本轮 `artifacts/ui-ux/`，提交相对 run 目录的路径，通过 `screenshots` 或 `as_is_image` / `to_be_image` 嵌入总报告；文本线框和流程对照可直接填入现状或建议字段。
+- **界面设计审计**：维度 5 展示 `meta.ui_ux_review`（`scope`、`strengths`、`state_graph`、`journeys`、`benchmarks`、`coverage`、按状态编号的 `screenshots`，以及重大改动的 `evaluation` 方案比较矩阵）。设计发现用已有 `rule_id`，并提交 `finding_id`、`design_rules`、`as_is`、`to_be`、`verification`；位置、现象、影响与改法仍使用通用字段。截图和优化 PNG 写入本轮 `artifacts/ui-ux/`，提交相对 run 目录的路径，通过 `screenshots` 或 `as_is_image` / `to_be_image` 嵌入总报告；文本线框和流程对照可直接填入现状或建议字段。
 - **对话内呈现**：若当前宿主支持内联渲染 HTML（如 T3 Code `html_render`），在给出结论摘要的同时直接把生成的 `report.html` 呈现给用户；否则给出 `report.html` 的本地可点击路径，方便浏览器直接打开。
 
 ---
@@ -168,6 +168,7 @@ python3 "$RUNNER" recheck --run "<run_dir>"
    - `business_acceptance` 激活 `RV-BIZ-05` 时必须提交 `meta.journey_review.journeys[]`（预期阶段、实际步骤、差异结论与全部 `AP-01..08` 排查状态；命中 `FOUND` 须有对应 Finding）；
    - `code_quality` 命中 React 时必须带合法 React Doctor `meta`（`scope` / `no_telemetry`），跳文件禁标 `PASS`；
    - 已激活的 `ui_ux_experience` 必须执行。提交 `PASS` 或 `FAIL` 时，`meta.ui_ux_review.coverage` 必须逐条包含 R01–R13，每条填写 `status`（`PASS` / `FAIL` / `N/A` / `UNVERIFIED`）和证据或理由 `note`。规则失败要关联发现。全部规则缺少实证或不适用时禁止提交 `PASS`。核心任务缺证据时提交 `BLOCKED` 和补证计划。
+   - 发现可带 `finding_kind`（`gate` / `quality` / `enhancement`）与 `change_scope`（`local` / `major`）。`major` 发现必须被 `meta.ui_ux_review.evaluation.decisions[].finding_ids` 引用；决策须含唯一的现状候选、事先声明的 O1–O8 权重、逐项 1–5 分与证据；选替代范式时须同时比较原范式改良候选；被选候选不得触犯门禁；相对现状的退化须论证，核心维度（权重 3）退化须 `escalate: true`；禁止提交 `total_score` / `overall_score`，加权参考分由报告计算。
    - `standard/full` 档还需在 `meta.ux_coverage` 交齐 14 组（70 条）结构化统计（支持 `--ux-all-pass`）；`fast` 档免交此矩阵。激活 `RV-UI-05` 时脚本生成无源码盲测提示并校验 7 项观察点。Bombadil 工具或隔离受阻时标 `BLOCKED`。仅截图必须列出 `unverified_items`，总决为证据不足或存在阻断。
    - 浏览器测试遵守非 UI 后端优先、复杂可运行 UI 前置 Bombadil 的统一边界。
 4. **有范围提前阻断**：存在 `FAIL` 或 `P0/P1` 时允许 `finalize --early-stop --reason "..."`，强制单列未执行维度并产出 HTML 报告。

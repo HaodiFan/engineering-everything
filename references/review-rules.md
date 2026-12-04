@@ -80,7 +80,7 @@ python3 <源仓库>/scripts/review_runner.py catalog --target <项目目录>
 
 ### 维度 5：`ui_ux_experience` — 界面体验与设计审计（涉及 UI/UX 时必做）
 
-执行 `engineering-ui-ux-audit` 的 R01–R13，复用适用的无源码盲测、Bombadil 和 70 条 `UX-*` 证据。发现与复验回到同一维度。
+执行 `engineering-ui-ux-audit` 的三层评审：正向目标（O1–O8）、硬门禁（红线与已批准项目契约）、方案比较（重大改动必做）。R01–R13 作为审查视角逐条记录，复用适用的无源码盲测、Bombadil 和 70 条 `UX-*` 证据。发现与复验回到同一维度。
 
 #### 子组 A：无引导用户旅程走查（Blind Walkthrough，命中旅程变更时优先执行）
 1. **`RV-UI-05` 无引导用户走查与 7 项旅程观察（Blind User Walkthrough）**（命中旅程/IA/工作流时激活）— 使用脚本生成的物理隔离无源码 blind prompt（仅含用户身份、场景、目标与入口 URL，不含 diff/源码/按钮路径/内部模块说明）实际操作完成任务，逐项记录 7 项观察点（首屏起步、自主发现、模块认知负担、异步非阻塞、上下文恢复、下一步清晰度、目标达成）与真实摩擦；仅截图标未验证边界，且不冒充真实用户可用性测试。
@@ -92,8 +92,8 @@ python3 <源仓库>/scripts/review_runner.py catalog --target <项目目录>
 
 #### 子组 C：界面自解释与 14 组 70 条体验规则（UI/UX Audit）
 5. **`RV-UI-01` 复核前置状态探索证据**（不可 N/A）— 直接继承本维度 Bombadil 适用性结论与证据，不重复跑已完成探索。
-6. **`RV-UI-02` 陌生语言 UI 自解释检查（`UX-VIS-09`）**（不可 N/A）— 隔离副本替换全部可见文字并保留版式后验基础辨识；未做转换或仅截图如实标未验证边界。
-7. **`RV-UI-03` UI/UX 设计审计与 UX 规则覆盖**（不可 N/A）— 记录 R01–R13、状态及旅程证据、现状与优化对照。在 `standard/full` 档按 `ui-ux-rules.md` 审验 70 条规则，在 `meta.ux_coverage` 交齐 14 组统计和不通过/未验证 ID。快速档按影响范围走查。
+6. **`RV-UI-02` 陌生语言 UI 自解释诊断（`UX-VIS-09`）**（基础交互线索未变化时可 N/A）— 隔离副本替换全部可见文字并保留版式后，只验搜索、导航、返回、关闭、选中、主操作与状态等基础交互的辨识，不要求仅凭图形理解业务概念；未做转换或仅截图如实标未验证边界。
+7. **`RV-UI-03` UI/UX 设计审计、方案比较与 UX 规则覆盖**（不可 N/A）— 记录现状优势、R01–R13、状态及旅程证据、现状与优化对照；发现区分 `gate` / `quality` / `enhancement`，重大改动（`change_scope: major`）在 `meta.ui_ux_review.evaluation` 提交含现状候选的 O1–O8 方案比较。在 `standard/full` 档按 `ui-ux-rules.md` 审验 70 条规则，在 `meta.ux_coverage` 交齐 14 组统计和不通过/未验证 ID。快速档按影响范围走查。
 8. **`RV-UI-04` 材料证据边界与视觉对标（G3）**（不可 N/A）— 截图须将焦点/路由/提交/权限/性能/读屏列为 `unverified_items` 且不放行上线；G3 对标 `.evolution/` 或 `EE_PRIVATE_ASSETS`（未加载须声明），L2+ 由校准过的人拍板。
 
 ---

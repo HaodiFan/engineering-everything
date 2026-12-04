@@ -2,7 +2,7 @@
 
 用工程思维路由创造型任务：先判断需求、架构、执行、验证、发布和沉淀路径，再让 agent 动手。
 
-- 当前版本：`0.19.0`
+- 当前版本：`0.20.0`
 - Package ID：`engineering-everything`
 - License：`UNLICENSED`
 
@@ -70,7 +70,7 @@ flowchart LR
 
 - **脚本驱动聚类维度评审与 HTML 报告**（`scripts/review_runner.py` + `scripts/review_report_html.py` + `data/review_pipeline.json` + `references/review-rules.md` + `references/user-journey.md`）：默认基线采用 **2 阶段零等待并发 DAG + 单批次合批（`--dispatch auto|bundle|parallel`）+ 三档智能 Profile（`fast`/`standard`/`full`）+ 9 大领域技术栈按需挂载（`web_ui` / `desktop_app` / `mobile_app` / `browser_extension` / `data_automation` / `backend_api` / `ai_agent` / `cli_sdk_tool` / `infra_devops`，不涉及则 `AUTO_NA` 零干扰）**，覆盖 **6 个正交 Review 维度、55 条稳定编号原子规则（50 条核心 + 5 条技术栈专项 `RV-DESK-01`/`RV-MOB-01`/`RV-DATA-01`/`RV-EXT-01`/`RV-INFRA-01`）**及 14 组 70 条 `UX-*` 结构化覆盖（支持 `--ux-all-pass` 一键展开）；默认生成 Pointer-First 瘦身 Prompt 与单批次 `bundle_batch.md`（一次读 diff、一次 `submit-batch` 落盘，Prompt 体积降低 54%–77%），支持 Delta 增量复审（剔除 merge commit 噪音并继承上轮 PASS）、四层 Overlay 动态叠加、物理无源码盲测（`ui_ux_experience.blind.md`）与默认 HTML 可视化报告 **`report.html`**。协议见 `references/review-pipeline.md`。
 - **代码评审**（`engineering-review-release`）：问题先行，行为正确性与回归风险优先，再查坏味道与可维护性（联动 `references/refactoring-rules.md`）、测试缺口与密钥风险。React 项目在 `code_quality` 维度内自动激活开源 [React Doctor](https://github.com/millionco/react-doctor) 只扫改动范围，默认不上传遥测、不做第三方供应链扫描；工具结果当线索重定级。用法见 `references/react-doctor.md`。
-- **UI/UX 设计审计**（`engineering-ui-ux-audit`）：项目 Review 涉及界面或交互时，在 Phase 1 的 `ui_ux_experience` 维度执行 R01–R13。按范围复用无源码盲测、Bombadil、70 条 UX 规则和项目设计规范。状态截图、预期与实际旅程、现状与优化对照、复验条件进入同一份 `report.html`。只审界面时也可独立调用。
+- **UI/UX 设计审计**（`engineering-ui-ux-audit`）：项目 Review 涉及界面或交互时，在 Phase 1 的 `ui_ux_experience` 维度执行三层评审：Layer 1 正向设计目标（O1–O8：什么是好）、Layer 2 硬门禁（事实 / 安全 / 功能 / 语义红线与按范围生效的项目契约：什么是错）、Layer 3 方案比较（现状与候选方案的增益、退化、成本：哪个更好）。固定执行 Understand → Observe → Evaluate → Explore → Compare → Decide；重大改动必须把现状和原范式改良作为候选一起比较。R01–R13 保留为审查视角，按范围复用无源码盲测、Bombadil、70 条 UX 规则和项目设计规范。状态截图、预期与实际旅程、现状优势、方案比较矩阵、现状与优化对照、复验条件进入同一份 `report.html`。只审界面时也可独立调用。
 
 ## Delivery Gates（开发 SkillOS）
 
@@ -257,10 +257,10 @@ python3 -m unittest discover -s tests
 
 ## Status
 
-- 当前版本：`0.19.0`
+- 当前版本：`0.20.0`
 - GitHub repo：`HaodiFan/engineering-everything`
 - Runtime layout：plugin-first, `skills/*/SKILL.md`
-- Latest release：`v0.19.0`（2 阶段零等待 DAG + 单批次合批 + 三档 Profile + Pointer-First 瘦身 Prompt + 9 大领域技术栈隔离 + Delta 复审）
+- Latest release：`v0.20.0`（UI/UX 三层评审：正向设计目标 O1–O8 + 按性质裁决的硬门禁 + 含现状候选的方案比较与脚本校验）
 - License：`UNLICENSED`
 
 ## Uninstall

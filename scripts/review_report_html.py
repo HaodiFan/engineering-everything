@@ -303,6 +303,7 @@ def _render_ui_audit(res: dict[str, Any] | None, run_dir: Path | None) -> str:
         f'<div class="fg-label">{label}</div><div class="ui-audit-text">{esc(audit[key])}</div>'
         for key, label in (
             ("scope", "审查范围与交付建议"),
+            ("strengths", "现状中应保留的正确设计"),
             ("state_graph", "状态图与转移证据"),
             ("journeys", "预期与实际用户旅程"),
             ("benchmarks", "设计对标"),
@@ -324,6 +325,113 @@ def _render_ui_audit(res: dict[str, Any] | None, run_dir: Path | None) -> str:
             if image:
                 sections.append(f'<figure><figcaption>{esc(state)}</figcaption>{image}</figure>')
     return '<details class="rules-details ui-audit"><summary>界面状态、旅程与设计审计</summary>' + "".join(sections) + '</details>'
+
+
+DESIGN_OBJECTIVE_LABELS = {
+    "O1": "业务语义保真",
+    "O2": "用户意图直达",
+    "O3": "主体一等公民",
+    "O4": "表达经济性",
+    "O5": "空间秩序",
+    "O6": "交互连续性",
+    "O7": "复杂度控制",
+    "O8": "审美完整性",
+}
+CANDIDATE_KIND_LABELS = {"as_is": "现状", "refine": "原范式改良", "alternative": "替代范式"}
+
+
+def _candidate_score(candidate: dict[str, Any], dim: str) -> int | None:
+    entry = (candidate.get("scores") or {}).get(dim)
+    score = entry.get("score") if isinstance(entry, dict) else None
+    return score if isinstance(score, int) and not isinstance(score, bool) else None
+
+
+def _weighted_reference(candidate: dict[str, Any], weights: dict[str, int]) -> str:
+    total = weight_sum = 0
+    for dim, weight in weights.items():
+        score = _candidate_score(candidate, dim)
+        if score is None or not isinstance(weight, int):
+            return "—"
+        total += score * weight
+        weight_sum += weight
+    return f"{total / weight_sum:.2f}" if weight_sum else "—"
+
+
+def _render_design_decisions(res: dict[str, Any] | None) -> str:
+    audit = ((res or {}).get("meta") or {}).get("ui_ux_review")
+    evaluation = audit.get("evaluation") if isinstance(audit, dict) else None
+    decisions = evaluation.get("decisions") if isinstance(evaluation, dict) else None
+    if not isinstance(decisions, list) or not decisions:
+        return ""
+    blocks: list[str] = []
+    for decision in decisions:
+        if not isinstance(decision, dict):
+            continue
+        weights = {k: v for k, v in (decision.get("weights") or {}).items() if k in DESIGN_OBJECTIVE_LABELS}
+        candidates = [c for c in decision.get("candidates") or [] if isinstance(c, dict)]
+        as_is = next((c for c in candidates if c.get("kind") == "as_is"), None)
+        chosen_id = decision.get("chosen")
+        head = "".join(
+            f'<th class="{"chosen" if c.get("candidate_id") == chosen_id else ""}">'
+            f'{esc(c.get("candidate_id"))} · {esc(CANDIDATE_KIND_LABELS.get(str(c.get("kind")), c.get("kind")))}'
+            f'<div class="muted small">{esc(c.get("label", ""))}</div></th>'
+            for c in candidates
+        )
+        rows: list[str] = []
+        core_regressions: list[str] = []
+        for dim in sorted(weights):
+            weight = weights[dim]
+            cells = []
+            base = _candidate_score(as_is, dim) if as_is else None
+            for c in candidates:
+                score = _candidate_score(c, dim)
+                evidence = ((c.get("scores") or {}).get(dim) or {}).get("evidence", "") if isinstance((c.get("scores") or {}).get(dim), dict) else ""
+                delta = ""
+                cls = ""
+                if score is not None and base is not None and c is not as_is:
+                    diff = score - base
+                    delta = f" ({diff:+d})" if diff else " (=)"
+                    if diff < 0:
+                        cls = "regress"
+                        if weight == 3 and c.get("candidate_id") == chosen_id:
+                            core_regressions.append(dim)
+                    elif diff > 0:
+                        cls = "gain"
+                cells.append(f'<td class="{cls}" title="{esc(evidence)}">{esc(score if score is not None else "—")}{esc(delta)}</td>')
+            core = " ★" if weight == 3 else ""
+            rows.append(f'<tr><th>{esc(dim)} {esc(DESIGN_OBJECTIVE_LABELS[dim])}（{esc(weight)}{core}）</th>{"".join(cells)}</tr>')
+        gate_cells = "".join(
+            f'<td class="{"regress" if c.get("gate_violations") else ""}">{esc(", ".join(map(str, c.get("gate_violations") or [])) or "无")}</td>'
+            for c in candidates
+        )
+        ref_cells = "".join(f"<td>{esc(_weighted_reference(c, weights))}</td>" for c in candidates)
+        rows.append(f"<tr><th>门禁违规</th>{gate_cells}</tr>")
+        rows.append(f'<tr><th>加权参考分<div class="muted small">不覆盖门禁与核心维度退化</div></th>{ref_cells}</tr>')
+        warn = ""
+        if core_regressions or decision.get("escalate"):
+            warn = (f'<div class="gap-box">⚠ 被选方案在核心维度 {esc(", ".join(core_regressions) or "—")} 低于现状，'
+                    f'需人工决策（escalate={esc(decision.get("escalate"))}）。</div>')
+        details = []
+        for key, label in (("preserved", "保留现状的正确部分"), ("gains", "价值增益"), ("regressions", "退化与取舍理由"),
+                           ("cost_risk", "成本与风险"), ("recheck", "复验条件")):
+            val = decision.get(key)
+            if isinstance(val, list):
+                val = "\n".join(
+                    f"{v.get('dimension')}: {v.get('justification')}" if isinstance(v, dict) else str(v) for v in val
+                )
+            if val:
+                details.append(f'<div class="fg-label">{label}</div><div class="ui-audit-text">{esc(val)}</div>')
+        linked = ", ".join(map(str, decision.get("finding_ids") or []))
+        blocks.append(
+            f'<div class="design-decision"><div class="sub-label">{esc(decision.get("decision_id"))} · {esc(decision.get("question"))}'
+            f'{f" <code class=rule-tag>{esc(linked)}</code>" if linked else ""}</div>'
+            f'<div class="muted small">场景：{esc(decision.get("scenario", "—"))} · 被选：{esc(chosen_id)} · 分数为有依据的设计判断（悬停查看证据），非效果测量</div>'
+            f'{warn}<div class="table-scroll"><table class="decision-matrix"><thead><tr><th>维度（权重）</th>{head}</tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table></div>{"".join(details)}</div>'
+        )
+    if not blocks:
+        return ""
+    return '<div class="design-decisions"><div class="sub-label">设计决策：方案比较与相对增益</div>' + "".join(blocks) + "</div>"
 
 
 def _render_ui_comparison(finding: dict[str, Any], run_dir: Path | None) -> str:
@@ -597,6 +705,7 @@ def render_html_report(
 
         ux_cov_block = _render_ux_coverage_block(res) if lid == "ui_ux_experience" else ""
         ui_audit_block = _render_ui_audit(res, run_dir) if lid == "ui_ux_experience" else ""
+        design_decisions_block = _render_design_decisions(res) if lid == "ui_ux_experience" else ""
         design_docs = (manifest.get("repo_context") or {}).get("design_principle_docs") or []
         design_banner = ""
         if lid == "ui_ux_experience" and design_docs:
@@ -615,6 +724,7 @@ def render_html_report(
           {design_banner}
           {opt_block}
           {gaps_block}
+          {design_decisions_block}
           {ui_audit_block}
           {ux_cov_block}
           <details class="rules-details"{open_attr}>
@@ -813,6 +923,14 @@ def render_html_report(
   .ui-comparison {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; margin-top: 12px; }}
   .ui-audit-text {{ white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 12px; }}
   .ui-audit img, .ui-comparison img {{ display: block; max-width: 100%; height: auto; }}
+  .design-decisions {{ display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }}
+  .design-decision {{ background: var(--rv-subtle); border: 1px solid var(--rv-border); border-radius: 8px; padding: 12px 14px; }}
+  .table-scroll {{ overflow-x: auto; margin: 8px 0; }}
+  .decision-matrix {{ border-collapse: collapse; font-size: 12.5px; min-width: 100%; }}
+  .decision-matrix th, .decision-matrix td {{ border: 1px solid var(--rv-border); padding: 5px 8px; text-align: left; vertical-align: top; }}
+  .decision-matrix th.chosen {{ background: var(--rv-ok-bg); color: var(--rv-ok); }}
+  .decision-matrix td.gain {{ color: var(--rv-ok); font-weight: 600; }}
+  .decision-matrix td.regress {{ background: var(--rv-danger-bg); color: var(--rv-danger); font-weight: 600; }}
   .fg-item {{ display: grid; grid-template-columns: 76px 1fr; gap: 8px; }}
   .fg-label {{ color: var(--rv-muted); font-weight: 600; font-size: 12px; }}
   .fg-fix {{ font-weight: 500; }}

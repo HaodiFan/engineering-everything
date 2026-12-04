@@ -173,6 +173,22 @@ entries:
       - engineering-build-verify
       - engineering-execution-planning
       - engineering-review-release
+  - source: ui-ux-objectives.md
+    mode: exact-copy
+    targets:
+      - engineering-ui-ux-audit
+  - source: ui-ux-gates.md
+    mode: exact-copy
+    targets:
+      - engineering-ui-ux-audit
+  - source: ui-ux-patterns.md
+    mode: exact-copy
+    targets:
+      - engineering-ui-ux-audit
+  - source: ui-ux-evaluation.md
+    mode: exact-copy
+    targets:
+      - engineering-ui-ux-audit
   - source: ui-ux-playbook.md
     mode: exact-copy
     targets:

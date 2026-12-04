@@ -1165,6 +1165,16 @@ class ReviewRunnerTests(unittest.TestCase):
         self.assertEqual(2, code)
         self.assertTrue(any("failed design rule R04 requires a matching finding" in e for e in result["errors"]))
         fast_payload["meta"]["ui_ux_review"] = sample_ui_review()
+        fast_payload["findings"] = [{
+            "finding_id": "F01", "rule_id": "UX-VIS-06", "design_rules": ["R12"], "finding_kind": "quality",
+            "change_scope": "major", "severity": "P2", "location": "S01 画布", "problem": "异常门店难以比较",
+            "impact": "巡检效率低", "fix": "见决策 D01", "as_is": "S01", "to_be": "D01", "verification": "复验",
+        }]
+        code, result = self.submit_json(fast_dir, "ui_ux_experience", fast_payload)
+        self.assertEqual(2, code)
+        self.assertTrue(any("required for major design changes: F01" in e for e in result["errors"]))
+        fast_payload.pop("findings")
+        fast_payload["meta"]["ui_ux_review"] = sample_ui_review()
         self.assertEqual(0, self.submit_json(fast_dir, "ui_ux_experience", fast_payload)[0])
 
         # Standard profile supports --ux-all-pass shortcut expanding all 14 UX groups (70 rules)
