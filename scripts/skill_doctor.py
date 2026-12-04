@@ -656,6 +656,85 @@ def check_reference_resolution(package: Path, findings: list[Finding]) -> None:
             add(findings, "error", f"{skill_package.name}: mentions a reference that exists nowhere: {item}")
 
 
+PIPELINE_RV_COUNT_RE = re.compile(
+    r"(?P<num>\d+)\s*条(?:稳定编号|编号|原子)(?:原子)?规则"
+    r"|(?P<num2>\d+)\s*条\s*`?RV-\*`?"
+    r"|全量\s*(?P<num3>\d+)\s*条规则"
+)
+
+
+def check_pipeline_doc_consistency_texts(
+    pipeline_cfg: dict,
+    doc_texts: dict[str, str],
+    reference_texts: dict[str, str] | None = None,
+) -> list[str]:
+    """Pure checker so tests can prove this gate fails on real historical commits (e.g. e4c19db, a0f4e04)."""
+    errors: list[str] = []
+    actual_rv = sum(len(lane.get("rules", [])) for lane in pipeline_cfg.get("lanes", []) if isinstance(lane, dict))
+
+    for rel_path, text in doc_texts.items():
+        for line_no, line in enumerate(text.splitlines(), 1):
+            for m in PIPELINE_RV_COUNT_RE.finditer(line):
+                raw = m.group("num") or m.group("num2") or m.group("num3")
+                if not raw:
+                    continue
+                val = int(raw)
+                # Ignore profile-specific counts (e.g. fast 17 条) or explicit sub-breakdowns (50 条核心 + 5 条专项)
+                ctx = line[max(0, m.start() - 16): min(len(line), m.end() + 20)]
+                if "核心 +" in ctx or "通用核心 +" in ctx or "fast" in ctx.lower() or "核心规则" in ctx or "激活" in ctx or "条通用" in ctx:
+                    continue
+                if val != actual_rv:
+                    errors.append(
+                        f"{rel_path}:{line_no} declares {val} RV-* rules, but data/review_pipeline.json defines {actual_rv}; "
+                        "update the doc to match data/review_pipeline.json"
+                    )
+
+    if reference_texts is not None:
+        for lane in pipeline_cfg.get("lanes", []):
+            if not isinstance(lane, dict):
+                continue
+            lid = lane.get("id", "<lane>")
+            for sl in lane.get("reference_slices", []):
+                rfile = sl.get("file", "")
+                if rfile not in reference_texts:
+                    errors.append(f"data/review_pipeline.json lane '{lid}' references missing slice file references/{rfile}")
+                    continue
+                headings = [h.group(2).strip() for h in re.finditer(r"^(#{1,6})\s+(.+?)\s*$", reference_texts[rfile], re.MULTILINE)]
+                for sec in sl.get("sections", []):
+                    if not any(h == sec or sec in h for h in headings):
+                        errors.append(
+                            f"data/review_pipeline.json lane '{lid}' slice references/{rfile} missing heading '{sec}'"
+                        )
+    return errors
+
+
+def check_pipeline_doc_consistency(package: Path, version: str | None, findings: list[Finding]) -> None:
+    cfg_path = package / "data/review_pipeline.json"
+    if not cfg_path.is_file():
+        return
+    try:
+        cfg = json.loads(read_text(cfg_path))
+    except json.JSONDecodeError:
+        return
+
+    doc_texts: dict[str, str] = {}
+    for rel in ("references/review-pipeline.md", "references/review-rules.md", "skills/engineering-review-release/SKILL.md"):
+        p = package / rel
+        if p.is_file():
+            doc_texts[rel] = read_text(p)
+
+    ref_dir = package / "references"
+    ref_texts = {p.name: read_text(p) for p in ref_dir.glob("*.md")} if ref_dir.is_dir() else {}
+    for err in check_pipeline_doc_consistency_texts(cfg, doc_texts, ref_texts):
+        add(findings, "error", err)
+
+    wrapper_md = package / ".evozeus-wrapper/WRAPPER.md"
+    if version and wrapper_md.is_file():
+        m = re.search(r"Current Skill version:\s*`v?([0-9]+\.[0-9]+\.[0-9]+)`", read_text(wrapper_md))
+        if m and m.group(1) != version:
+            add(findings, "error", f".evozeus-wrapper/WRAPPER.md version {m.group(1)} != plugin package version {version}")
+
+
 def run() -> tuple[list[Finding], Path, Path]:
     root = repo_root()
     package = skill_dir(root)
@@ -678,6 +757,7 @@ def run() -> tuple[list[Finding], Path, Path]:
     check_self_evolution_harness(package, findings)
     check_entry_depth(package, findings)
     check_reference_resolution(package, findings)
+    check_pipeline_doc_consistency(package, version, findings)
     return findings, root, package
 
 

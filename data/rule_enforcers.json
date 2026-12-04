@@ -1,0 +1,96 @@
+{
+  "schema_version": "1",
+  "description": "Engineering Everything's own Rule -> Enforcer table. When a rule without an enforcer recurs (recurrence_count >= 2), promote it up the ladder (architecture > type > lint_ci > test > doc). Retire a rule once its mistake can no longer happen.",
+  "rules": [
+    {
+      "rule_id": "EE-ENF-01",
+      "rule": "No root SKILL.md; runtime entries live under skills/*/SKILL.md and stay <= 200 lines with flat entry depth.",
+      "fix_level": "lint_ci",
+      "enforcer": "scripts/skill_doctor.py::check_entry_depth",
+      "status": "active",
+      "recurrence_count": 2,
+      "source_incident": "abcd3bb / 92eaf0e (root skill demotion & flatten entry)"
+    },
+    {
+      "rule_id": "EE-ENF-02",
+      "rule": "Every reference cited by a sub-skill must resolve to its distributed copy or declare the canonical repo path; copies must stay byte-identical to references/.",
+      "fix_level": "lint_ci",
+      "enforcer": "scripts/sync_references.py",
+      "status": "active",
+      "recurrence_count": 2,
+      "source_incident": "e327f9c (v0.15.1 missing refactoring-rules.md in code review)"
+    },
+    {
+      "rule_id": "EE-ENF-03",
+      "rule": "Declared RV-* rule counts and reference_slices headings in docs/skills must match data/review_pipeline.json; WRAPPER.md version must match plugin.json.",
+      "fix_level": "lint_ci",
+      "enforcer": "scripts/skill_doctor.py::check_pipeline_doc_consistency",
+      "status": "active",
+      "recurrence_count": 2,
+      "source_incident": "e4c19db (v0.18.0 left 48 RV-*) & a0f4e04 (v0.19.0 left 50/48 RV-* in review-pipeline.md & engineering-review-release/SKILL.md)"
+    },
+    {
+      "rule_id": "EE-ENF-04",
+      "rule": "Major UI/UX changes (change_scope=major) must compare As-Is, refine, and alternative candidates with anchored O1-O8 scores and evidence; no self-reported total_score.",
+      "fix_level": "lint_ci",
+      "enforcer": "scripts/review_runner.py::validate_design_evaluation",
+      "status": "active",
+      "recurrence_count": 2,
+      "source_incident": "cfcb622 (v0.20.0 UI/UX audit three-layer refactor)"
+    },
+    {
+      "rule_id": "EE-ENF-05",
+      "rule": "Verdicts bind to exact workspace state (HEAD + tracked diff + untracked files), mandatory prompt_token, honest carried_from metadata, and scoped Delta inheritance.",
+      "fix_level": "lint_ci",
+      "enforcer": "scripts/review_runner.py::compute_workspace_fingerprint",
+      "status": "active",
+      "recurrence_count": 2,
+      "source_incident": "fc137cc (v0.21.0 verdict integrity)"
+    },
+    {
+      "rule_id": "EE-ENF-06",
+      "rule": "Every gate_check PASS step binds to a commit matching clean HEAD and optional CI head_sha; green CI alone never authorizes release.",
+      "fix_level": "lint_ci",
+      "enforcer": "scripts/gate_check.py::evaluate",
+      "status": "active",
+      "recurrence_count": 2,
+      "source_incident": "da99ef5..cfcb622 -> fc137cc (v0.21.0 gate_check commit & CI binding)"
+    },
+    {
+      "rule_id": "EE-ENF-07",
+      "rule": "P0/P1/blocking review findings require repro, expected, and actual; engineering_baseline PASS requires commands_run with exit codes.",
+      "fix_level": "lint_ci",
+      "enforcer": "scripts/review_runner.py::validate_lane_submission",
+      "status": "active",
+      "recurrence_count": 2,
+      "source_incident": "fc137cc (v0.21.0 reproducible blockers & baseline command proof)"
+    },
+    {
+      "rule_id": "EE-ENF-08",
+      "rule": "Recurring mistakes (recurrence_count >= 2) cannot stop at doc-only fixes; structural evolution candidates require regression_proof and an existing enforcer.",
+      "fix_level": "lint_ci",
+      "enforcer": "scripts/correct_check.py::validate_candidate",
+      "status": "active",
+      "recurrence_count": 2,
+      "source_incident": "da99ef5..fc137cc (evolution-candidate.schema.json unused; recurring paper gates)"
+    },
+    {
+      "rule_id": "EE-ENF-09",
+      "rule": "All 19+ eval scenarios conform to schema, route IDs, and reference paths.",
+      "fix_level": "lint_ci",
+      "enforcer": "scripts/eval_scenarios.py",
+      "status": "active",
+      "recurrence_count": 1,
+      "source_incident": "da99ef5 (eval scenario schema guard)"
+    },
+    {
+      "rule_id": "EE-ENF-10",
+      "rule": "Lessons and patterns follow append-only issue-first intake and declared entry counts match actual card counts.",
+      "fix_level": "lint_ci",
+      "enforcer": "scripts/self_evolve.py::check_count_file",
+      "status": "active",
+      "recurrence_count": 1,
+      "source_incident": "6c7387f (EvoZeus CoEvolve harness)"
+    }
+  ]
+}

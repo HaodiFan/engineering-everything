@@ -573,7 +573,7 @@ def resolve_base_ref(git_root: Path, requested_base: str | None) -> str:
 
 FINGERPRINT_VERSION = 2
 FINGERPRINT_IGNORED_SEGMENTS = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".DS_Store"}
-FINGERPRINT_IGNORED_PREFIXES = ("output/", ".ee-review/")
+FINGERPRINT_IGNORED_PREFIXES = ("output/", ".ee-review/", ".evolution/metrics.jsonl")
 FINGERPRINT_MAX_HASHED_BYTES = 2 * 1024 * 1024
 
 
@@ -3627,9 +3627,10 @@ def cmd_finalize(args: argparse.Namespace) -> int:
     report_text = render_final_report(run_dir, manifest, plan, results, verdict, verdict_zh, gate_result if enforce_gate else None, args.reason if args.early_stop else None)
     atomic_write_text(report_path, report_text)
 
+    events_now = read_events(run_dir)
     html_mod = load_html_renderer_module()
     html_text = html_mod.render_html_report(
-        manifest, plan, results, read_events(run_dir),
+        manifest, plan, results, events_now,
         verdict=verdict,
         verdict_zh=verdict_zh,
         gate_result=gate_result if enforce_gate else None,
@@ -3637,6 +3638,24 @@ def cmd_finalize(args: argparse.Namespace) -> int:
         run_dir=run_dir,
     )
     atomic_write_text(html_path, html_text)
+
+    metrics_entry = build_metrics_entry(
+        manifest, results, events_now, progress, verdict,
+        early_stop=bool(args.early_stop),
+        founder_interventions=getattr(args, "founder_interventions", None),
+        founder_minutes=getattr(args, "founder_minutes", None),
+    )
+    metrics_entry_path = round_dir(run_dir, rnum) / "metrics_entry.json"
+    atomic_write_json(metrics_entry_path, metrics_entry)
+    ledger_path: Path | None = None
+    if getattr(args, "metrics_ledger", None):
+        ledger_path = Path(args.metrics_ledger).resolve()
+    else:
+        target_evo = Path(manifest["target"]) / ".evolution"
+        if target_evo.is_dir():
+            ledger_path = target_evo / "metrics.jsonl"
+    if ledger_path is not None:
+        append_jsonl(ledger_path, metrics_entry)
 
     if args.json:
         print(json.dumps({
@@ -3653,6 +3672,8 @@ def cmd_finalize(args: argparse.Namespace) -> int:
             "report_path": str(report_path),
             "report_html_path": str(html_path),
             "progress_log_path": str(run_dir / "progress.log"),
+            "metrics_entry_path": str(metrics_entry_path),
+            "metrics_ledger_path": str(ledger_path) if ledger_path else None,
             "gate_check": gate_result,
             "report": report_text,
         }, ensure_ascii=False, indent=2))
@@ -3660,6 +3681,181 @@ def cmd_finalize(args: argparse.Namespace) -> int:
         print(report_text)
         print(f"Artifacts saved:\n  HTML:     {html_path}\n  Markdown: {report_path}\n  Evidence: {pkg_path}\n  Log:      {run_dir / 'progress.log'}")
     return exit_code
+
+
+def _parse_iso_ts(value: str) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def build_metrics_entry(
+    manifest: dict[str, Any],
+    results: dict[str, dict[str, Any]],
+    events: list[dict[str, Any]],
+    progress: dict[str, Any],
+    verdict: str,
+    *,
+    early_stop: bool = False,
+    founder_interventions: int | None = None,
+    founder_minutes: float | None = None,
+) -> dict[str, Any]:
+    """Build one append-only metrics ledger entry for a finalized review run."""
+    rounds = int(manifest.get("current_round", 1))
+    reopen_count = sum(1 for ev in events if ev.get("event") == "ROUND_RECHECK")
+    sev_counts = {"P0": 0, "P1": 0, "P2": 0, "P3": 0, "other": 0}
+    blocking = 0
+    for res in results.values():
+        for f in res.get("findings", []) or []:
+            if not isinstance(f, dict):
+                continue
+            sev = str(f.get("severity", ""))
+            if sev in sev_counts:
+                sev_counts[sev] += 1
+            elif sev == "blocking":
+                sev_counts["P1"] += 1
+            else:
+                sev_counts["other"] += 1
+            if sev in BLOCKING_SEVERITIES:
+                blocking += 1
+
+    ts_list = [dt for ev in events if (dt := _parse_iso_ts(str(ev.get("ts", "")))) is not None]
+    wall_seconds = round(max(0.0, (ts_list[-1] - ts_list[0]).total_seconds()), 2) if len(ts_list) >= 2 else 0.0
+
+    entry: dict[str, Any] = {
+        "schema_version": "1",
+        "entry_type": "review_run",
+        "recorded_at": now_iso(),
+        "run_id": manifest["run_id"],
+        "task_id": manifest.get("task_id") or manifest["run_id"],
+        "head_sha": manifest.get("head_sha", ""),
+        "mode": manifest.get("mode", ""),
+        "level": manifest.get("level", ""),
+        "profile": manifest.get("profile", ""),
+        "dispatch_mode": manifest.get("dispatch_mode", ""),
+        "verdict": verdict,
+        "rounds": rounds,
+        "reopen_count": reopen_count,
+        "first_pass": rounds == 1 and verdict == "READY" and not early_stop,
+        "early_stop": early_stop,
+        "rules_checked": progress.get("total_checked_rules", 0),
+        "rules_active": progress.get("total_active_rules", 0),
+        "findings_by_severity": sev_counts,
+        "blocking_findings": blocking,
+        "wall_seconds": wall_seconds,
+    }
+    if founder_interventions is not None:
+        entry["founder_interventions"] = founder_interventions
+    if founder_minutes is not None:
+        entry["founder_minutes"] = founder_minutes
+    return entry
+
+
+def append_jsonl(path: Path, record: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def summarize_metrics_ledger(ledger_path: Path, *, enforcers_path: Path | None = None) -> dict[str, Any]:
+    """Aggregate an append-only .evolution/metrics.jsonl ledger into EE evolution KPIs."""
+    runs: list[dict[str, Any]] = []
+    escaped: list[dict[str, Any]] = []
+    if ledger_path.is_file():
+        for raw in ledger_path.read_text(encoding="utf-8").splitlines():
+            if not raw.strip():
+                continue
+            row = json.loads(raw)
+            if row.get("entry_type") == "escaped_defect":
+                escaped.append(row)
+            else:
+                runs.append(row)
+
+    total = len(runs)
+    ready = [r for r in runs if r.get("verdict") == "READY"]
+    not_ready = [r for r in runs if r.get("verdict") == "NOT_READY"]
+    insuff = [r for r in runs if r.get("verdict") == "INSUFFICIENT_EVIDENCE"]
+    first_pass = [r for r in runs if r.get("first_pass") is True]
+    reopened = [r for r in runs if int(r.get("reopen_count", 0)) > 0]
+
+    sev_totals = {"P0": 0, "P1": 0, "P2": 0, "P3": 0, "other": 0}
+    for r in runs:
+        for k, v in (r.get("findings_by_severity") or {}).items():
+            sev_totals[k if k in sev_totals else "other"] += int(v)
+
+    fi_tracked = [r for r in ready if isinstance(r.get("founder_interventions"), int)]
+    autonomous = [r for r in fi_tracked if r["founder_interventions"] == 0]
+    fi_total = sum(int(r["founder_interventions"]) for r in runs if isinstance(r.get("founder_interventions"), int))
+    fm_total = round(sum(float(r["founder_minutes"]) for r in runs if isinstance(r.get("founder_minutes"), (int, float))), 2)
+    escaped_total = sum(int(e.get("count", 1)) for e in escaped)
+
+    summary: dict[str, Any] = {
+        "ledger": str(ledger_path),
+        "total_runs": total,
+        "ready_runs": len(ready),
+        "not_ready_runs": len(not_ready),
+        "insufficient_evidence_runs": len(insuff),
+        "first_pass_runs": len(first_pass),
+        "first_pass_acceptance_rate": round(len(first_pass) / total, 4) if total else None,
+        "avg_rounds": round(sum(int(r.get("rounds", 1)) for r in runs) / total, 2) if total else None,
+        "reopen_rate": round(len(reopened) / total, 4) if total else None,
+        "avg_wall_seconds": round(sum(float(r.get("wall_seconds", 0.0)) for r in runs) / total, 2) if total else None,
+        "findings_by_severity": sev_totals,
+        "founder_interventions_total": fi_total,
+        "founder_minutes_total": fm_total,
+        "autonomous_delivery_rate": round(len(autonomous) / len(fi_tracked), 4) if fi_tracked else None,
+        "escaped_defects_total": escaped_total,
+        "escaped_defect_rate": round(escaped_total / len(ready), 4) if ready else None,
+    }
+    if enforcers_path is not None and enforcers_path.is_file():
+        script = EE_ROOT / "scripts" / "correct_check.py"
+        if script.is_file():
+            spec = importlib.util.spec_from_file_location("ee_correct_check", script)
+            if spec and spec.loader:
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                _, stats = mod.validate_enforcers_table(json.loads(enforcers_path.read_text(encoding="utf-8")), source=str(enforcers_path))
+                summary["enforcers"] = stats
+    return summary
+
+
+def cmd_metrics(args: argparse.Namespace) -> int:
+    ledger = Path(args.ledger).resolve()
+    if getattr(args, "record_escaped", None):
+        rec = {
+            "schema_version": "1",
+            "entry_type": "escaped_defect",
+            "recorded_at": now_iso(),
+            "head_sha": str(args.record_escaped).strip(),
+            "count": int(args.count),
+            "note": str(args.note or "").strip(),
+        }
+        append_jsonl(ledger, rec)
+        if args.json:
+            print(json.dumps({"ok": True, "recorded": rec, "ledger": str(ledger)}, ensure_ascii=False, indent=2))
+        else:
+            print(f"Recorded {rec['count']} escaped defect(s) for {rec['head_sha']} in {ledger}")
+        return 0
+
+    enforcers = Path(args.enforcers).resolve() if getattr(args, "enforcers", None) else None
+    summary = summarize_metrics_ledger(ledger, enforcers_path=enforcers)
+    if args.json:
+        print(json.dumps({"ok": True, **summary}, ensure_ascii=False, indent=2))
+    else:
+        fp = f"{summary['first_pass_acceptance_rate']:.0%}" if summary["first_pass_acceptance_rate"] is not None else "n/a"
+        auto = f"{summary['autonomous_delivery_rate']:.0%}" if summary["autonomous_delivery_rate"] is not None else "n/a"
+        print(
+            f"Metrics ({summary['total_runs']} runs, {summary['ready_runs']} READY): "
+            f"first-pass={fp}, avg_rounds={summary['avg_rounds']}, autonomous={auto}, "
+            f"escaped={summary['escaped_defects_total']}, founder_interventions={summary['founder_interventions_total']}"
+        )
+        if "enforcers" in summary:
+            e = summary["enforcers"]
+            print(f"Enforcers: {e['enforced_active_rules']}/{e['active_rules']} active rules enforced ({e['enforced_ratio']:.0%})")
+    return 0
 
 
 def cmd_render(args: argparse.Namespace) -> int:
@@ -4061,8 +4257,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_fin.add_argument("--approvals", default=None)
     p_fin.add_argument("--exceptions", default=None)
     p_fin.add_argument("--ci", default=None, help="JSON file with the CI result for this head: {head_sha, conclusion, run_id|url}.")
+    p_fin.add_argument("--metrics-ledger", default=None, help="Append finalized run metrics JSONL to this path (auto-uses <target>/.evolution/metrics.jsonl if .evolution/ exists).")
+    p_fin.add_argument("--founder-interventions", type=int, default=None, help="Optional count of founder interventions for this delivery.")
+    p_fin.add_argument("--founder-minutes", type=float, default=None, help="Optional founder minutes spent on this delivery.")
     p_fin.add_argument("--html-out", default=None, help="Optional custom output path for report.html.")
     p_fin.add_argument("--json", action="store_true")
+
+    p_met = sub.add_parser("metrics", help="Aggregate an .evolution/metrics.jsonl ledger or record an escaped defect.")
+    p_met.add_argument("--ledger", required=True, help="Path to metrics.jsonl ledger.")
+    p_met.add_argument("--enforcers", default=None, help="Optional Rule -> Enforcer JSON table to include enforced_ratio.")
+    p_met.add_argument("--record-escaped", default=None, help="Record an escaped defect linked to a previously passed head_sha.")
+    p_met.add_argument("--count", type=int, default=1, help="Number of escaped defects (with --record-escaped).")
+    p_met.add_argument("--note", default=None, help="Short description of the escaped defect.")
+    p_met.add_argument("--json", action="store_true")
 
     p_ren = sub.add_parser("render", help="Render HTML visual report (supports in-progress live snapshot or final).")
     p_ren.add_argument("--run", required=True)
@@ -4142,6 +4349,7 @@ def main(argv: list[str] | None = None) -> int:
         "submit": cmd_submit,
         "submit-batch": cmd_submit_batch,
         "finalize": cmd_finalize,
+        "metrics": cmd_metrics,
         "render": cmd_render,
         "recheck": cmd_recheck,
     }

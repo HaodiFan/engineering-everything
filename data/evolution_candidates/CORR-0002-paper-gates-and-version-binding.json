@@ -1,0 +1,41 @@
+{
+  "schema_version": "1",
+  "case_id": "CORR-0002",
+  "task_id": "ee-correct-v0.22-paper-gates",
+  "event_type": "unenforced_rules_and_schemas",
+  "failure_or_correction": "Delivery-gate rules ('同类错误第二次出现就变成自动检查', '证据要对应这次真正要交付的版本') and evolution-candidate.schema.json existed in docs/schemas with no script enforcing them.",
+  "evidence_refs": [
+    "git:da99ef5 (v0.14.0 introduced evolution-candidate.schema.json with zero script consumers)",
+    "git:a0f4e04..cfcb622 (gate_check.py allowed PASS without step.commit; review_runner.py allowed omitted prompt_token and stale Delta inheritance)"
+  ],
+  "impact": "Rules documented only in prose silently decayed across releases, allowing stale PASS verdicts and doc-only patches to recurring defects.",
+  "root_cause_hypothesis": "Adding a rule to markdown or JSON schema was treated as done without pairing it to an enforcer and a historical regression proof.",
+  "recurrence_or_risk": "High systemic risk across all EE gates and project-level evolution workflows.",
+  "recurrence_count": 3,
+  "prior_incident_refs": [
+    "git:da99ef5 (evolution-candidate.schema.json unconsumed)",
+    "git:a0f4e04 (stale Delta PASS inheritance & optional prompt_token)",
+    "git:cfcb622 (gate_check.py skipped empty step.commit)"
+  ],
+  "fix_level": "lint_ci",
+  "higher_level_rejected_because": "EE's contracts span JSON artifacts and CLI invocations across multiple languages/harnesses rather than one compiled type system; deterministic Python validators invoked by self_evolve.py, gate_check.py, and review_runner.py are the highest cross-harness level.",
+  "enforcer": "scripts/correct_check.py::validate_candidate",
+  "regression_proof": {
+    "historical_ref": "git:cfcb622 (pre-v0.21 gate_check & pre-v0.22 unvalidated evolution candidates)",
+    "command": "python3 -m pytest -q tests/test_correct_and_metrics.py tests/test_verdict_integrity.py tests/test_gate_check.py",
+    "expected_failure": "Rejects recurrence_count>=2 with fix_level='doc', rejects structural fixes without regression_proof, rejects PASS without step.commit or prompt_token.",
+    "verified_at": "2026-12-04"
+  },
+  "ratchet": false,
+  "inline_exception_rule": "Exceptions require reason, expiry date, and human approver (matching gate_check.py exceptions[] and ui-ux-gates.md project contracts).",
+  "retire_when": "Only when the underlying artifact format makes invalid states unrepresentable.",
+  "proposed_asset_type": "tool",
+  "destination": "engineering-everything",
+  "proposed_scope": "All evolution candidates, Rule -> Enforcer tables, and review/gate submissions.",
+  "non_applicable_scope": "One-off judgment calls (recurrence_count == 1) explicitly marked fix_level='doc' with justification.",
+  "validation_plan": "scripts/self_evolve.py check validates data/rule_enforcers.json and data/evolution_candidates/*.json on every change.",
+  "maintenance_cost_estimate": "Low; zero-dependency Python validator.",
+  "owner": "engineering-everything",
+  "sensitivity": "public",
+  "status": "validated"
+}

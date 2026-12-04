@@ -42,6 +42,75 @@
     "recurrence_or_risk": {
       "type": "string"
     },
+    "recurrence_count": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "How many times this mistake class has occurred. >=2 requires a structural fix (architecture/type/lint_ci/test), not doc-only."
+    },
+    "prior_incident_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Commits, reverts, review findings, or correction notices proving the mistake class."
+    },
+    "fix_level": {
+      "type": "string",
+      "enum": [
+        "architecture",
+        "type",
+        "lint_ci",
+        "test",
+        "doc"
+      ],
+      "description": "Correction ladder from strongest to weakest: architecture > type > lint_ci > test > doc."
+    },
+    "higher_level_rejected_because": {
+      "type": "string",
+      "description": "Required when fix_level is below architecture: why stronger levels on the ladder did not work."
+    },
+    "enforcer": {
+      "type": "string",
+      "description": "Exact script, lint rule, type, schema, or test that enforces this rule (required when fix_level != doc)."
+    },
+    "regression_proof": {
+      "type": "object",
+      "description": "Required when fix_level != doc: proves the new check fails on a real historical mistake.",
+      "required": [
+        "historical_ref",
+        "command",
+        "expected_failure"
+      ],
+      "properties": {
+        "historical_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expected_failure": {
+          "type": "string",
+          "minLength": 1
+        },
+        "verified_at": {
+          "type": "string"
+        }
+      }
+    },
+    "ratchet": {
+      "type": "boolean",
+      "description": "True when an already-common pattern fails only when a change adds new occurrences."
+    },
+    "inline_exception_rule": {
+      "type": "string",
+      "description": "How inline exceptions are written (reason, expiry date, human approver)."
+    },
+    "retire_when": {
+      "type": "string",
+      "description": "Condition under which this rule can be deleted once the mistake can no longer happen."
+    },
     "proposed_asset_type": {
       "type": "string",
       "enum": [

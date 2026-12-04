@@ -2,7 +2,7 @@
 name: engineering-refactoring
 description: Use when refactoring, cleaning up, modularizing, renaming, reducing technical debt, or preserving behavior while improving structure.
 metadata:
-  version: 0.21.0
+  version: 0.22.0
 ---
 
 # Engineering Refactoring / 重构治理

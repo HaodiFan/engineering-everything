@@ -2,7 +2,7 @@
 name: engineering-skill-evolution
 description: Use when evolving a skill, capturing lessons, promoting patterns, changing routes, updating references, installing skills, validating skill packages, or publishing skill releases.
 metadata:
-  version: 0.21.0
+  version: 0.22.0
 ---
 
 # Engineering Skill Evolution / Skill 自进化
@@ -11,17 +11,18 @@ Skill 升级不是继续堆理念，而是把纠偏分成 lesson、pattern、ref
 
 ## 何时使用
 
-- 用户说“记住”“以后都这样”“自进化”“升级 skill”“拆成子 skill”“发布 skill”。
+- 用户说“记住”“以后都这样”“自进化”“升级 skill”“拆成子 skill”“发布 skill”“/correct”“结构化纠偏”“消除重复错误”。
 - 需要改 `SKILL.md`、routes、reference、scripts、plugin manifest 或安装路径。
 - 需要比较本地安装、source repo、GitHub release 或同步 Codex/Agents 副本。
 
 ## 工作流
 
 1. 先定位 canonical source；安装副本只作为部署目标。
-2. 判断变更类型：lesson、pattern、reference、script/gate、route、install、release。
-3. 主 `SKILL.md` 只做路由；新知识默认下沉 reference，重复动作进入 scripts。
-4. 改结构、版本、路由或安装路径后，必须跑 self-evolve 与 doctor gates。
-5. 发布前再检查 GitHub origin、release tag、安装副本和版本一致性。
+2. 判断变更类型：结构化纠偏（`/correct`）、lesson、pattern、reference、script/gate、route、install、release。
+3. **重复错误先走 `/correct` 优先级梯**：先用 `scripts/correct_check.py mine` 挖掘历史 revert / fix / review 失败，按 **architecture > type > lint_ci > test > doc** 从强到弱消除错误；**同类错误 `recurrence_count >= 2` 禁止只改文档**，结构化门禁必须附**回归证明（`regression_proof`，在真实历史错误上失败）**，并登记到规则 → 执行者对照表（`data/rule_enforcers.json` 或项目 `.evolution/rule-enforcers.json`）。错误不再可能发生时退役对应规则。
+4. 主 `SKILL.md` 只做路由；新知识默认下沉 reference，重复动作进入 scripts。
+5. 改结构、版本、路由或安装路径后，必须跑 self-evolve、correct_check 与 doctor gates。
+6. 发布前再检查 GitHub origin、release tag、安装副本和版本一致性。
 
 ### 团队交付：交付后看学到了什么
 
@@ -60,6 +61,7 @@ Skill 升级不是继续堆理念，而是把纠偏分成 lesson、pattern、ref
 
 - `python3 scripts/skill_doctor.py --json`
 - `python3 scripts/self_evolve.py check --json`
+- `python3 scripts/correct_check.py enforcers data/rule_enforcers.json --repo .`
 - `python3 scripts/lesson.py validate`
 - 涉及 GitHub issue、push、release 时加 `python3 scripts/self_evolve.py doctor --json`
 
@@ -74,6 +76,7 @@ Skill 升级不是继续堆理念，而是把纠偏分成 lesson、pattern、ref
 本目录没有的参考文件（文中按名字提到的），在源仓库的 `references/` 下：取本 Skill 目录的真实路径（它是软链）往上两级就是源仓库。找不到就直说没读到，不要假装读过。
 
 - `references/self-evolution-harness.md`：进入本 Skill 就读，自进化流程和 gate。
+- `references/structured-correction.md`：做 `/correct` 结构化纠偏、写 `regression_proof`、维护规则→执行者表或查看 `.evolution/metrics.jsonl` 进化指标时就读。
 - `references/lessons.md`：要查重、追加 L1 lesson 时。
 - `references/patterns-skill.md`：要 promote 成 L2 pattern 时。
 - `references/prompts-guide.md`：要用 capture / promote prompt 工作流时。

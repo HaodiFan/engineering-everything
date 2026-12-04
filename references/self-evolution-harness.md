@@ -17,6 +17,7 @@
 - **Issue 不是 PR**：提交 lesson issue 只做 intake、查重和审阅，不改 `SKILL.md`、reference、scripts 或安装副本；任何改 runtime skill 的动作都属于 PR/commit 级变更。
 - **SKILL.md 只做路由**：新知识默认进入 `references/`；重复动作进入 `scripts/`；不要把理念继续塞进主文件。
 - **可验证才算进化**：每次升级必须有至少一个机器可跑 gate，或一个明确的人审 gate。
+- **结构纠偏优先于文档堆砌**：同一类错误出现两次（`recurrence_count >= 2`）严禁只增写文档或 Prompt；按 `architecture > type > lint_ci > test > doc` 优先级梯解决，并为结构化检查附真实历史错误的 `regression_proof`（由 `scripts/correct_check.py` 与 `self_evolve.py check` 强制校验；详见 `references/structured-correction.md`）。错误不再可能发生时退役旧规则。
 - **先找源头**：先用 GitHub repo / git remote / 安装副本三方关系确认 canonical source；不能只改 `.codex` 或 `.agents` 安装目录。
 - **依赖先行**：需要 GitHub issue、线上 repo 或发布时，先检查 `git`、`gh`、`gh auth status` 和 origin remote。
 

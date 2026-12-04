@@ -6,7 +6,18 @@ Wrapper harness migrations are recorded under `.evozeus-wrapper/docs/migrations/
 
 ## [Unreleased]
 
-- Release `v0.21.0`: moved the entries below under the version header and added `release-notes-v0.21.0.md`.
+- Release `v0.22.0`: moved the entries below under the version header and added `release-notes-v0.22.0.md`.
+
+## [v0.22.0] - 2026-12-04
+
+### Skill changes
+
+- Structured Correction Loop (`/correct`) & Metrics Ledger (`0.22.0`):
+  - **Structured correction validator** (`scripts/correct_check.py`, wired into `scripts/self_evolve.py check`): enforces `architecture > type > lint_ci > test > doc`, rejects `recurrence_count >= 2` doc-only fixes, requires `higher_level_rejected_because` below `architecture`, requires `enforcer` and historical `regression_proof` for structural fixes, validates Rule -> Enforcer tables (`enforced_ratio`, rule retirement), and mines git commits/reverts/fixes (`correct_check.py mine`).
+  - **Upgraded schemas**: extended `schemas/evolution-candidate.schema.json` with correction-ladder and regression-proof fields; added `source_incident` and `regression_proof` to `schemas/review-overlay.schema.json`.
+  - **Metrics ledger**: `review_runner.py finalize` writes `metrics_entry.json` and auto-appends to `<target>/.evolution/metrics.jsonl` (excluded from workspace fingerprint) when `.evolution/` exists or `--metrics-ledger` is supplied; new `review_runner.py metrics` aggregates first-pass acceptance, rounds, reopen rate, wall time, founder interventions, autonomous delivery rate, escaped defects (`--record-escaped`), and `enforced_ratio`.
+  - **First `/correct` run on EE itself**: added `data/rule_enforcers.json` (10/10 active rules enforced) and `data/evolution_candidates/CORR-0001` & `CORR-0002`; added `skill_doctor.py::check_pipeline_doc_consistency` (proven to fail on historical commits `e4c19db` and `a0f4e04`) and fixed drifted `48`/`50` RV-* counts in `references/review-pipeline.md` and `skills/engineering-review-release/SKILL.md`.
+  - **Docs & tests**: added `references/structured-correction.md` and `tests/test_correct_and_metrics.py` (11 tests, 102 passing tests total).
 
 ## [v0.21.0] - 2026-12-04
 

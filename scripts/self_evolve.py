@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import filecmp
+import importlib.util
 import json
 import re
 import shutil
@@ -276,6 +277,42 @@ def check_canonical_source(package: Path, findings: list[Finding]) -> None:
         add(findings, "error", f"cannot access GitHub repo with gh: {repo}")
 
 
+def check_correction_assets(package: Path, findings: list[Finding]) -> None:
+    """Validate EE's own Rule -> Enforcer table and evolution candidates via correct_check.py."""
+    script = package / "scripts/correct_check.py"
+    if not script.is_file():
+        return
+    spec = importlib.util.spec_from_file_location("ee_correct_check", script)
+    if spec is None or spec.loader is None:
+        return
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    enforcers_path = package / "data/rule_enforcers.json"
+    if enforcers_path.is_file():
+        try:
+            data = json.loads(read_text(enforcers_path))
+        except json.JSONDecodeError as exc:
+            add(findings, "error", f"invalid data/rule_enforcers.json: {exc}")
+        else:
+            errors, _ = mod.validate_enforcers_table(data, source="data/rule_enforcers.json", repo_root=package)
+            for err in errors:
+                add(findings, "error", err)
+
+    for rel_dir in ("data/evolution_candidates", ".evolution/candidates"):
+        cand_dir = package / rel_dir
+        if not cand_dir.is_dir():
+            continue
+        for fp in sorted(cand_dir.glob("*.json")):
+            try:
+                data = json.loads(read_text(fp))
+            except json.JSONDecodeError as exc:
+                add(findings, "error", f"invalid {fp.relative_to(package)}: {exc}")
+                continue
+            for err in mod.validate_candidate(data, source=str(fp.relative_to(package)), repo_root=package):
+                add(findings, "error", err)
+
+
 def run(strict_install: bool, include_runtime: bool) -> tuple[list[Finding], Path]:
     package = package_dir()
     findings: list[Finding] = []
@@ -284,6 +321,7 @@ def run(strict_install: bool, include_runtime: bool) -> tuple[list[Finding], Pat
     check_harness_reference(package, findings)
     check_count_file(package, findings, "references/lessons.md", LESSON_MARKER, "L")
     check_count_file(package, findings, "references/patterns-skill.md", PATTERN_MARKER, "P")
+    check_correction_assets(package, findings)
     compare_install(package, findings, strict_install)
     if include_runtime:
         check_dependencies(findings)

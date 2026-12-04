@@ -1,0 +1,40 @@
+{
+  "schema_version": "1",
+  "case_id": "CORR-0001",
+  "task_id": "ee-correct-v0.22-pipeline-doc-drift",
+  "event_type": "recurring_doc_drift",
+  "failure_or_correction": "Adding RV-* rules to data/review_pipeline.json twice left stale rule counts (48 and 50) in references/review-pipeline.md and skills/engineering-review-release/SKILL.md, and left reference_slices heading names unchecked.",
+  "evidence_refs": [
+    "git:e4c19db (v0.18.0: 48->50 RV-* left '48 条 RV-*' at references/review-pipeline.md:125)",
+    "git:a0f4e04 (v0.19.0: 50->55 RV-* left '50 条' in review-pipeline.md:3,45 and engineering-review-release/SKILL.md:12,87)"
+  ],
+  "impact": "Agents reading SKILL.md or review-pipeline.md saw conflicting rule totals (48 vs 50 vs 55) and could silently slice empty sections if a reference heading was renamed.",
+  "root_cause_hypothesis": "Rule totals were hand-synced across multiple markdown files with no machine gate comparing them against the canonical data/review_pipeline.json.",
+  "recurrence_or_risk": "Occurred in two consecutive releases (v0.18.0 and v0.19.0) and remained undetected through v0.21.0.",
+  "recurrence_count": 2,
+  "prior_incident_refs": [
+    "git:e4c19db (v0.18.0)",
+    "git:a0f4e04 (v0.19.0)"
+  ],
+  "fix_level": "lint_ci",
+  "higher_level_rejected_because": "Markdown skill/reference files are read directly by agents without a code-generation build step, so architecture/type-level constant sharing is impractical; a deterministic doctor gate in scripts/skill_doctor.py is the highest enforceable level.",
+  "enforcer": "scripts/skill_doctor.py::check_pipeline_doc_consistency",
+  "regression_proof": {
+    "historical_ref": "git:a0f4e04 and git:e4c19db (plus live HEAD fc137cc prior to doc fix)",
+    "command": "python3 -m pytest -q tests/test_correct_and_metrics.py -k test_pipeline_doc_consistency_fails_on_historical_commits",
+    "expected_failure": "Reports 5 RV-* count drift errors on a0f4e04 (and 1 on e4c19db) before fix; 0 errors after fix.",
+    "verified_at": "2026-12-04"
+  },
+  "ratchet": false,
+  "inline_exception_rule": "No inline exception needed; update the doc count or data/review_pipeline.json together.",
+  "retire_when": "If review-pipeline.md and SKILL.md stop stating numeric RV-* totals or generate them from data/review_pipeline.json.",
+  "proposed_asset_type": "tool",
+  "destination": "engineering-everything",
+  "proposed_scope": "All RV-* total mentions in review-pipeline.md, review-rules.md, and engineering-review-release/SKILL.md, plus all reference_slices in data/review_pipeline.json.",
+  "non_applicable_scope": "Profile-specific subsets (e.g. fast 17 rules) or explicit breakdowns ('50 条核心 + 5 条专项').",
+  "validation_plan": "Run scripts/skill_doctor.py and tests/test_correct_and_metrics.py on every commit.",
+  "maintenance_cost_estimate": "Low; pure regex + JSON check (~60 LOC).",
+  "owner": "engineering-everything",
+  "sensitivity": "public",
+  "status": "validated"
+}

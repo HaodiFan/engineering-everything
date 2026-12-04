@@ -138,6 +138,10 @@ entries:
     mode: exact-copy
     targets:
       - engineering-skill-evolution
+  - source: structured-correction.md
+    mode: exact-copy
+    targets:
+      - engineering-skill-evolution
   - source: spec-templates.md
     mode: exact-copy
     targets:

@@ -2,14 +2,14 @@
 name: engineering-review-release
 description: Use when reviewing code, PRs, merge readiness, CI failures, release risk, rollback plans, or deciding whether a change is safe to ship.
 metadata:
-  version: 0.21.0
+  version: 0.22.0
 ---
 
 # Engineering Review Release / Review 与发布
 
 默认 code-review 立场：问题先行，按严重度列 bugs、行为回归、坏味道、缺测试、安全与发布阻断。摘要永远次要。
 
-本 Skill 采用 **Script-Driven + 2 阶段零等待并发 + 三档 Profile + 动态可配置 + HTML 可视化报告** 强控制链路（`scripts/review_runner.py` + `scripts/review_report_html.py` + `references/review-rules.md` + `references/user-journey.md`）：默认基线聚类为 **2 个执行阶段、6 个正交 Review 维度、50 条原子规则（`RV-*`，含 `RV-BIZ-05` / `RV-UI-05`）**（UI 维度在 `standard/full` 档强制 14 组 70 条 `UX-*` 结构化覆盖），默认按变更规模与信号自动选档（`fast` 17 条 / `standard` / `full`）并用 Pointer-First 瘦身 Prompt、物理隔离无源码盲测与 Delta 增量复审大幅压缩耗时，同时默认产出 **`report.html`** + `report.md`。
+本 Skill 采用 **Script-Driven + 2 阶段零等待并发 + 三档 Profile + 动态可配置 + HTML 可视化报告** 强控制链路（`scripts/review_runner.py` + `scripts/review_report_html.py` + `references/review-rules.md` + `references/user-journey.md`）：默认基线聚类为 **2 个执行阶段、6 个正交 Review 维度、55 条原子规则（`RV-*`：50 条通用核心 + 5 条按技术栈专项，含 `RV-BIZ-05` / `RV-UI-05`）**（UI 维度在 `standard/full` 档强制 14 组 70 条 `UX-*` 结构化覆盖），默认按变更规模与信号自动选档（`fast` 17 条 / `standard` / `full`）并用 Pointer-First 瘦身 Prompt、物理隔离无源码盲测与 Delta 增量复审大幅压缩耗时，同时默认产出 **`report.html`** + `report.md`。
 
 ## 何时使用
 
@@ -84,7 +84,7 @@ Residual risk:
 
 本目录没有的参考文件（文中按名字提到的），在源仓库的 `references/` 下：取本 Skill 目录的真实路径（它是软链）往上两级就是源仓库。找不到就直说没读到，不要假装读过。
 
-- `references/review-rules.md`：查看 6 个聚类维度、50 条编号规则（`RV-*`）完整清单时就读。
+- `references/review-rules.md`：查看 6 个聚类维度、55 条编号规则（`RV-*`）完整清单时就读。
 - `references/review-pipeline.md`：执行脚本驱动的两阶段并发评审、三档 Profile、配置叠加（overlay）、过程日志、HTML 报告渲染或 Delta 增量复审时就读。
 - `references/user-journey.md`：涉及新功能、信息架构、工作台、跨角色或异步工作流，要做 Expected vs Actual Journey、8 大产品反模式或 Blind Walkthrough 时就读。
 - `references/code-review-standards.md`：做代码评审口径核对时。

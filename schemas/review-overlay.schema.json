@@ -69,7 +69,9 @@
                 "check": { "type": "string" },
                 "allow_na": { "type": "boolean" },
                 "trigger_signals": { "type": "array", "items": { "type": "string" } },
-                "na_reason_default": { "type": "string" }
+                "na_reason_default": { "type": "string" },
+                "source_incident": { "type": "string", "description": "Historical incident, commit, or defect that motivated this custom rule." },
+                "regression_proof": { "type": "string", "description": "How this rule was proven to catch the historical defect." }
               }
             }
           }

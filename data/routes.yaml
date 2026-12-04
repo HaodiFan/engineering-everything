@@ -173,10 +173,11 @@ routes:
     skill: engineering-skill-evolution
     priority: 140
     direct_call_allowed: true
-    aliases: ["/learn", "/lesson", "/pattern", "/self-evolve"]
-    signals: ["记住", "记录 lesson", "创建 lesson issue", "以后都这样", "自进化", "升级 skill"]
+    aliases: ["/learn", "/lesson", "/pattern", "/self-evolve", "/correct"]
+    signals: ["记住", "记录 lesson", "创建 lesson issue", "以后都这样", "自进化", "升级 skill", "消除重复错误", "沉淀为门禁"]
     fuzzy_examples:
       - "这个规则以后都这样，帮我创建 lesson issue"
+      - "同类错误又出现了，帮我用 /correct 沉淀为门禁"
     stages: ["8", "9"]
     conflicts: ["review-release", "refactor"]
     fallback: review-release
@@ -186,6 +187,7 @@ routes:
       - skills/engineering-skill-evolution/references/lessons.md
       - skills/engineering-skill-evolution/references/patterns-skill.md
       - skills/engineering-skill-evolution/references/self-evolution-harness.md
+      - skills/engineering-skill-evolution/references/structured-correction.md
       - skills/engineering-skill-evolution/references/delivery-gates.md
   - id: talent
     skill: engineering-organization-systems

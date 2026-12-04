@@ -1,6 +1,6 @@
 # Script-Driven Post-Dev Review Pipeline（脚本驱动的动态可配置评审链路）
 
-本文件定义开发后 Review（Stage 7–8 与团队交付 Gate 2）的控制链路。核心原则：**默认基线聚类为 6 个正交、业务一眼可读的 Review 维度（覆盖 50 条稳定编号原子规则 `RV-*`——含 L4/L5 产品认知与用户旅程规则 `RV-BIZ-05` / `RV-UI-05`——以及 14 组 70 条 `UX-*` 结构化覆盖，见 `references/review-rules.md` 与 `user-journey.md`），采用 2 阶段零等待并发 DAG + 三档智能 Profile（`fast` / `standard` / `full`）+ Pointer-First 瘦身 Prompt + Delta 增量复审，支持按公司/项目/任务动态叠加或裁剪配置（不写死步骤）；执行全程记录可观测的过程日志与实时进度看板，默认产出含预期 vs 实际旅程对比的 HTML 可视化报告（`report.html`）+ Markdown 汇总（`report.md`），缺任一必检规则即拒收。**
+本文件定义开发后 Review（Stage 7–8 与团队交付 Gate 2）的控制链路。核心原则：**默认基线聚类为 6 个正交、业务一眼可读的 Review 维度（覆盖 55 条稳定编号原子规则 `RV-*`：50 条通用核心 + 5 条按领域技术栈按需挂载专项，含 L4/L5 产品认知与用户旅程规则 `RV-BIZ-05` / `RV-UI-05`——以及 14 组 70 条 `UX-*` 结构化覆盖，见 `references/review-rules.md` 与 `user-journey.md`），采用 2 阶段零等待并发 DAG + 三档智能 Profile（`fast` / `standard` / `full`）+ Pointer-First 瘦身 Prompt + Delta 增量复审，支持按公司/项目/任务动态叠加或裁剪配置（不写死步骤）；执行全程记录可观测的过程日志与实时进度看板，默认产出含预期 vs 实际旅程对比的 HTML 可视化报告（`report.html`）+ Markdown 汇总（`report.md`），缺任一必检规则即拒收。**
 
 - 编排脚本：`scripts/review_runner.py`（位于源仓库；软链安装的 Skill 取本目录真实路径向上两级）。
 - HTML 渲染器：`scripts/review_report_html.py`（零第三方依赖，内联 CSS/JS 与主题变量，按维度讲清优化点）。
@@ -42,7 +42,7 @@
 |---|---|---|---|---|
 | **`fast`** | `mode=pr` + `L0/L1` + 总改行 `<= 250` 且变更文件 `<= 8` + 未命中安全/架构/数据迁移/发布/AI 信号 + 未声明需求卡 `journeys[]` | 17 条高信噪比核心规则（必保底线、安全脱敏、Bug/Test、React 扫描与 UI 关键项） | 免填 14 组 70 条 `ux_coverage` 矩阵；Pointer-First 瘦身 Prompt | 小 PR、样式/面板精修、局部 bugfix（如 3 文件 94 行改动） |
 | **`standard`** | 默认档位（中等 PR、命中安全/架构/旅程面或 >250 行） | 约 30–45 条（按精准信号动态激活） | 完整 14 组 `ux_coverage`（支持 `--ux-all-pass` 一键展开）；Pointer-First 瘦身 Prompt | 日常功能 PR、接口改动、交互流修改 |
-| **`full`** | `mode=release` 或 `level=L2/L3` 或 `--profile full` | 全量 50 条规则（含全部坏味道、旅程盲测与发布准备） | 完整 14 组 `ux_coverage` + 全量约束；可加 `--full-prompts` 展开内联手册 | 重要版本发布、高风险架构重构、上线前 Gate 2 终审 |
+| **`full`** | `mode=release` 或 `level=L2/L3` 或 `--profile full` | 全量 55 条规则（50 条通用核心 + 5 条按技术栈专项，含全部坏味道、旅程盲测与发布准备） | 完整 14 组 `ux_coverage` + 全量约束；可加 `--full-prompts` 展开内联手册 | 重要版本发布、高风险架构重构、上线前 Gate 2 终审 |
 
 **快返预检（Stage 0 Fast-Fail）**：`init` 自动检测冲突标记（`has_merge_conflicts`）与 `--draft` 标志；命中时在输出与进度看板置顶 `fast_fail_advisories`，提示直接阻断或暂缓全量审查，避免浪费算力。
 
@@ -122,7 +122,7 @@ python3 <源仓库>/scripts/review_runner.py catalog --target . --overlay ./cust
   1. **结论横幅与核心指标**：最终裁决（可以交付 / 还不能交付 / 缺证据没法判断 / 评审进行中）、阻断项数、优化建议数、规则覆盖率、未验证/缺口数。
   2. **6 维度总览网格**：每个维度的业务问题、状态标签、待优化条数、规则通过率，点击直达该维度详情。
   3. **按维度拆解的“要优化什么”**：支持按严重度（阻断/重要/一般/建议）与维度筛选；每条优化项以卡片讲清 **严重度 + 规则编号 + 位置 + 现象问题 + 业务/用户影响 + 建议改法 + 复验条件**；无问题的维度明确展示“本维度暂无待优化项”；存在测试缺口或未验证项的维度单独高亮补证方法。
-  4. **可折叠逐条规则明细（按子分组）与过程时间线**：默认折叠不喧宾夺主，点开即可核对 48 条 `RV-*` 逐条交账证据与 `progress.log` 执行记录。
+  4. **可折叠逐条规则明细（按子分组）与过程时间线**：默认折叠不喧宾夺主，点开即可核对 55 条 `RV-*` 逐条交账证据与 `progress.log` 执行记录。
 - **界面设计审计**：维度 5 展示 `meta.ui_ux_review`（`scope`、`strengths`、`state_graph`、`journeys`、`benchmarks`、`coverage`、按状态编号的 `screenshots`，以及重大改动的 `evaluation` 方案比较矩阵）。设计发现用已有 `rule_id`，并提交 `finding_id`、`design_rules`、`as_is`、`to_be`、`verification`；位置、现象、影响与改法仍使用通用字段。截图和优化 PNG 写入本轮 `artifacts/ui-ux/`，提交相对 run 目录的路径，通过 `screenshots` 或 `as_is_image` / `to_be_image` 嵌入总报告；文本线框和流程对照可直接填入现状或建议字段。
 - **对话内呈现**：若当前宿主支持内联渲染 HTML（如 T3 Code `html_render`），在给出结论摘要的同时直接把生成的 `report.html` 呈现给用户；否则给出 `report.html` 的本地可点击路径，方便浏览器直接打开。
 

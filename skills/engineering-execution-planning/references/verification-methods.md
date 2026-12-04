@@ -99,7 +99,7 @@ Agent 从已确认的验收项起草 Bombadil 属性和 Playwright 用例，并�
 ## 度量
 
 - 交付：DORA 四项（部署频率、变更前置时间、变更失败率、恢复时间）。AI 辅助会放大既有的强项与弱项：吞吐上升时稳定性可能下降，因此门禁要先于提速。
-- 机制本身：首次通过率、重复纠偏率、每个交付占用创始人多少分钟、门禁执行开销。
+- 机制本身：通过 `.evolution/metrics.jsonl`（`review_runner.py finalize` 自动追加、`review_runner.py metrics` 聚合）与规则→执行者对照表（`correct_check.py enforcers`）持续追踪首次通过率（`first_pass_acceptance_rate`）、复开率与轮次、有执行者规则占比（`enforced_ratio`）、漏网缺陷（`--record-escaped`）、创始人介入次数/分钟数及无人纠偏交付率（`autonomous_delivery_rate`）。
 
 ## 来源（选用前请核对最新版本）
 

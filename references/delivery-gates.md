@@ -69,7 +69,7 @@
 - **CI 全绿本身不构成验收**（CI 结果须对应同一 `head_sha`，且永远不能替代独立验收人的结论）。不能用假数据、截图或“开发说测过了”代替真实验证。
 - **只阻断可证明的问题**：阻断项必须附可复现的命令或步骤、预期与实际结果；`base` 分支上本就存在的历史问题可以记录为遗留债务，但不阻断本次交付。
 - 特殊情况要放行，只能由有权限的人决定，并写清楚理由、期限和补救办法；安全和合规问题不能这样放行。
-- 同一类低级错误第二次出现，就把它变成自动检查，而不是靠人每次盯。
+- 同一类低级错误第二次出现（`recurrence_count >= 2`），按 `architecture > type > lint_ci > test > doc` 优先级梯变成结构化检查并附历史回归证明（`scripts/correct_check.py` 强制校验），而不是继续往文档里加提醒。
 
 ### 留下的证据
 
@@ -96,11 +96,11 @@
 | Agent 的做事方法有缺陷 | 本仓库的 lesson（先开 issue，见 `self-evolution-harness.md`） |
 | 分工、交接卡住 | 调整授权或交接约定 |
 
-记下来的东西要有：发生了什么的证据、适用和不适用的范围、怎么验证有效、谁维护。用不上了就删掉，不只增不减。结构见 `schemas/evolution-candidate.schema.json`。
+记下来的东西要有：发生了什么的证据、适用和不适用的范围、怎么验证有效、谁维护。**复发 ≥2 次的纠偏严禁停留在纯文档**，必须通过 `scripts/correct_check.py` 校验 `fix_level`、`higher_level_rejected_because`、`enforcer` 与 `regression_proof`，并同步更新规则→执行者对照表（`.evolution/rule-enforcers.json`）。用不上了就退役删掉，不只增不减。结构见 `schemas/evolution-candidate.schema.json`。
 
 ## 7. 公司自己的东西放哪
 
-本仓库只放通用方法。**公司和项目的审美案例、需求样例、各项目的检查配置、任务记录和指标**放在项目里的 `.evolution/` 或私有资产仓库（环境变量 `EE_PRIVATE_ASSETS` 指向的目录），不进本仓库，也不进公开 issue。
+本仓库只放通用方法。**公司和项目的审美案例、需求样例、各项目的检查配置、规则→执行者表（`.evolution/rule-enforcers.json`）、任务记录和指标账本（`.evolution/metrics.jsonl`，由 `review_runner.py finalize` 自动追加并用 `review_runner.py metrics` 聚合）**放在项目里的 `.evolution/` 或私有资产仓库（环境变量 `EE_PRIVATE_ASSETS` 指向的目录），不进本仓库，也不进公开 issue。
 
 查找顺序：项目 `.evolution/` → `EE_PRIVATE_ASSETS` → 都没有就按通用方法做，并说一句“没有加载公司案例”。每次只取最相关的 2–5 条，不整库塞进上下文。项目检查配置的结构见 `schemas/gate-profile.schema.json`。
 

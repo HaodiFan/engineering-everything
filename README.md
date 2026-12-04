@@ -2,7 +2,7 @@
 
 用工程思维路由创造型任务：先判断需求、架构、执行、验证、发布和沉淀路径，再让 agent 动手。
 
-- 当前版本：`0.21.0`
+- 当前版本：`0.22.0`
 - Package ID：`engineering-everything`
 - License：`UNLICENSED`
 
@@ -257,10 +257,10 @@ python3 -m unittest discover -s tests
 
 ## Status
 
-- 当前版本：`0.21.0`
+- 当前版本：`0.22.0`
 - GitHub repo：`HaodiFan/engineering-everything`
 - Runtime layout：plugin-first, `skills/*/SKILL.md`
-- Latest release：`v0.21.0`（验收完整性：含未跟踪文件指纹 + 强制 token + 诚实复审结转与 Delta 失效 + gate_check HEAD/CI 绑定 + 阻断发现可复现）
+- Latest release：`v0.22.0`（`/correct` 结构化纠偏优先级梯与历史回归证明 + 规则→执行者表 + `.evolution/metrics.jsonl` 进化指标账本）
 - License：`UNLICENSED`
 
 ## Uninstall
