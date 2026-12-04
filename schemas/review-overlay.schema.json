@@ -53,7 +53,7 @@
           "requires_code_change": { "type": "boolean" },
           "trigger_signals": { "type": "array", "items": { "type": "string" } },
           "trigger_path_patterns": { "type": "array", "items": { "type": "string" } },
-          "recheck_policy": { "type": "string", "enum": ["always", "on_any_fix", "on_file_match", "on_failure_only"] },
+          "recheck_policy": { "type": "string", "enum": ["always", "on_any_fix", "on_file_match", "on_behavior_change", "on_failure_only"] },
           "na_reason_default": { "type": "string" },
           "reference_files": { "type": "array", "items": { "type": "string" } },
           "anti_rationalizations": { "type": "array", "items": { "type": "string" } },

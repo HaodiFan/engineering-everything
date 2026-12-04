@@ -624,6 +624,9 @@ def render_html_report(
             sev_label, sev_cls, sev_bucket = SEVERITY_META.get(sev, (sev, "sev-p2", "optimize"))
             rid = str(f.get("rule_id", "-"))
             verif = str(f.get("verification", "")).strip()
+            repro = str(f.get("repro", "")).strip()
+            expected = str(f.get("expected", "")).strip()
+            actual = str(f.get("actual", "")).strip()
             design_rules = f.get("design_rules")
             design_tags = ", ".join(map(str, design_rules)) if lid == "ui_ux_experience" and isinstance(design_rules, list) else ""
             finding_id = f.get("finding_id") if lid == "ui_ux_experience" else None
@@ -640,6 +643,8 @@ def render_html_report(
               <div class="finding-problem">{esc(f.get('problem', ''))}</div>
               <div class="finding-grid">
                 <div class="fg-item"><span class="fg-label">为什么影响</span><span>{esc(f.get('impact', ''))}</span></div>
+                {f'<div class="fg-item"><span class="fg-label">复现方式</span><code>{esc(repro)}</code></div>' if repro else ''}
+                {f'<div class="fg-item"><span class="fg-label">预期 / 实际</span><span>预期：{esc(expected)} ｜ 实际：{esc(actual)}</span></div>' if (expected or actual) else ''}
                 <div class="fg-item"><span class="fg-label">怎么优化</span><span class="fg-fix">{esc(f.get('fix', ''))}</span></div>
                 {f'<div class="fg-item"><span class="fg-label">怎么复验</span><span>{esc(verif)}</span></div>' if verif else ''}
               </div>
@@ -702,6 +707,13 @@ def render_html_report(
         has_issues = "true" if (dim["findings"] or dim["gaps"] or st in ("FAIL", "BLOCKED")) else "false"
         summary_line = res.get("summary", "") if res else lp.get("dimension_question", "")
         reviewer_line = f"审查者：{res['reviewer']}" if (res and res.get("reviewer")) else ""
+        carried_banner = ""
+        carried_info = res.get("carried_from") if isinstance(res, dict) and isinstance(res.get("carried_from"), dict) else None
+        if carried_info:
+            carried_banner = (
+                f'<div class="info-banner">↻ 结转自 R{esc(carried_info.get("round", "?"))} @ '
+                f'<code>{esc(carried_info.get("head_sha", "?"))}</code>（依据：{esc(carried_info.get("basis", "未记录"))}）</div>'
+            )
 
         ux_cov_block = _render_ux_coverage_block(res) if lid == "ui_ux_experience" else ""
         ui_audit_block = _render_ui_audit(res, run_dir) if lid == "ui_ux_experience" else ""
@@ -722,6 +734,7 @@ def render_html_report(
             <span class="badge {st_cls}">{esc(st_label)}</span>
           </div>
           {design_banner}
+          {carried_banner}
           {opt_block}
           {gaps_block}
           {design_decisions_block}

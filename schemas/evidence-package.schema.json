@@ -46,6 +46,22 @@
     "environment": {
       "type": "string"
     },
+    "ci": {
+      "type": "object",
+      "description": "CI result bound to one commit. Green CI never makes a step PASS on its own; it must match the package commit.",
+      "required": ["head_sha", "conclusion"],
+      "properties": {
+        "head_sha": {"type": "string", "minLength": 7},
+        "conclusion": {"type": "string"},
+        "run_id": {"type": "string"},
+        "url": {"type": "string"},
+        "provider": {"type": "string"}
+      }
+    },
+    "ci_required": {
+      "type": "boolean",
+      "description": "When true, a matching successful CI record is required for G0."
+    },
     "acceptance": {
       "type": "array",
       "items": {

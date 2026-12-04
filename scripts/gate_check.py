@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -28,6 +29,9 @@ BASE_REQUIRED = {
 NEVER_NA = {"G0"}
 NEVER_WAIVED = {"G0"}
 HUMAN_JUDGMENT_STEPS = {"G3", "G4"}
+CI_SUCCESS = {"success", "passed", "pass", "green"}
+# Problems that block release even when every step is PASS.
+PACKAGE_PROBLEM_PREFIXES = ("reviewer", "L3", "G1: no acceptance", "commit:", "ci:")
 
 
 def template() -> dict:
@@ -44,7 +48,7 @@ def template() -> dict:
             {"id": "AC1", "expected": "", "actual": "", "evidence": [], "status": "BLOCKED"}
         ],
         "steps": [
-            {"id": step, "required": step in BASE_REQUIRED["L1"], "status": "BLOCKED", "evidence": [], "reason": ""}
+            {"id": step, "required": step in BASE_REQUIRED["L1"], "status": "BLOCKED", "evidence": [], "commit": "", "reason": ""}
             for step in STEP_IDS
         ],
         "unrun_checks": [],
@@ -57,6 +61,29 @@ def template() -> dict:
 
 def _nonempty_str(value: object) -> bool:
     return isinstance(value, str) and value.strip() != ""
+
+
+def same_commit(a: object, b: object) -> bool:
+    """Short and full SHAs name the same commit when one is a prefix (>= 7 chars) of the other."""
+    if not (_nonempty_str(a) and _nonempty_str(b)):
+        return False
+    x, y = a.strip().lower(), b.strip().lower()  # type: ignore[union-attr]
+    if x == y:
+        return True
+    short, full = sorted((x, y), key=len)
+    return len(short) >= 7 and full.startswith(short)
+
+
+def repo_state(repo: Path) -> dict:
+    """Read the real HEAD and whether tracked files differ from it."""
+    def git(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=False)
+
+    head = git("rev-parse", "HEAD")
+    if head.returncode != 0:
+        return {"error": head.stderr.strip() or "not a git repository"}
+    dirty = git("status", "--porcelain", "--untracked-files=no")
+    return {"head": head.stdout.strip(), "dirty": bool(dirty.stdout.strip())}
 
 
 def _evidence_list(item: dict) -> list:
@@ -104,11 +131,37 @@ def validate_shape(pkg: object) -> list[str]:
     return errors
 
 
-def evaluate(pkg: dict) -> dict:
-    """Return effective step statuses, blocking problems and the release verdict."""
+def evaluate(pkg: dict, repo: dict | None = None) -> dict:
+    """Return effective step statuses, blocking problems and the release verdict.
+
+    Every PASS is bound to the package commit. `repo` (from `repo_state`) additionally binds the package to
+    the real checkout. A CI record must be for the same commit; green CI alone never makes a step PASS.
+    """
     level = pkg["authorization_level"]
     commit = pkg["commit"]
     problems: list[str] = []
+
+    if repo is not None:
+        if repo.get("error"):
+            problems.append(f"commit: cannot read repository HEAD ({repo['error']})")
+        elif not same_commit(repo.get("head"), commit):
+            problems.append(f"commit: package is {commit}, repository HEAD is {repo.get('head')}; re-verify at the current head")
+        elif repo.get("dirty"):
+            problems.append("commit: repository has uncommitted tracked changes not covered by the package commit")
+
+    ci = pkg.get("ci")
+    ci_problem = ""
+    if isinstance(ci, dict):
+        if not same_commit(ci.get("head_sha"), commit):
+            ci_problem = f"ci: result is for {ci.get('head_sha') or 'an unknown commit'}, package is {commit}"
+        elif str(ci.get("conclusion", "")).strip().lower() not in CI_SUCCESS:
+            ci_problem = f"ci: conclusion is {ci.get('conclusion') or 'missing'} at {commit}"
+        elif not (_nonempty_str(ci.get("run_id")) or _nonempty_str(ci.get("url"))):
+            ci_problem = "ci: record needs run_id or url"
+    elif ci is not None or pkg.get("ci_required") is True:
+        ci_problem = "ci: required CI record is missing"
+    if ci_problem:
+        problems.append(ci_problem)
     approvals = [a for a in pkg.get("approvals", []) if isinstance(a, dict)]
     exceptions = [e for e in pkg.get("exceptions", []) if isinstance(e, dict)]
 
@@ -131,9 +184,14 @@ def evaluate(pkg: dict) -> dict:
             if not _evidence_list(step):
                 status = "BLOCKED"
                 problems.append(f"{step_id}: PASS without evidence")
-            elif _nonempty_str(step.get("commit")) and step["commit"] != commit:
+            elif not _nonempty_str(step.get("commit")):
+                status = "BLOCKED"
+                problems.append(f"{step_id}: PASS evidence is not bound to a commit")
+            elif not same_commit(step["commit"], commit):
                 status = "BLOCKED"
                 problems.append(f"{step_id}: evidence is for commit {step['commit']}, package is {commit}")
+            elif step_id == "G0" and ci_problem:
+                status = "BLOCKED"
             elif step_id in HUMAN_JUDGMENT_STEPS and level in ("L2", "L3") and not approved(step_id):
                 status = "BLOCKED"
                 problems.append(f"{step_id}: L2+ judgment needs a named approver in approvals")
@@ -192,7 +250,7 @@ def evaluate(pkg: dict) -> dict:
         for step_id in sorted(required)
         if effective.get(step_id) in ("FAIL", "BLOCKED") and step_id not in waived
     ]
-    gate_problems = [p for p in problems if p.startswith(("reviewer", "L3", "G1: no acceptance"))]
+    gate_problems = [p for p in problems if p.startswith(PACKAGE_PROBLEM_PREFIXES)]
     releasable = not blocking and not gate_problems
     return {
         "task_id": pkg["task_id"],
@@ -217,6 +275,7 @@ def main(argv: list[str] | None = None) -> int:
     check = sub.add_parser("check", help="Evaluate an evidence package JSON file.")
     check.add_argument("path", type=Path)
     check.add_argument("--json", action="store_true", help="Emit JSON result.")
+    check.add_argument("--repo", type=Path, help="Also require the package commit to be the repository's clean HEAD.")
     sub.add_parser("template", help="Print an empty evidence package (all BLOCKED).")
     args = parser.parse_args(argv)
 
@@ -238,7 +297,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"invalid: {error}")
         return 2
 
-    result = evaluate(pkg)  # type: ignore[arg-type]
+    result = evaluate(pkg, repo_state(args.repo) if args.repo else None)  # type: ignore[arg-type]
     if args.json:
         print(json.dumps({"valid": True, **result}, ensure_ascii=False, indent=2))
     else:

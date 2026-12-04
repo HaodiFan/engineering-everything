@@ -151,10 +151,10 @@ python3 "$RUNNER" submit-batch --run "<run_dir>" --input -
 python3 "$RUNNER" log --run "<run_dir>"
 python3 "$RUNNER" render --run "<run_dir>"
 
-# 6. 确定性总决（联动 gate_check.py，自动产出 report.html + report.md）
-python3 "$RUNNER" finalize --run "<run_dir>"
+# 6. 确定性总决（联动 gate_check.py，交付/发布模式自动核验真实 HEAD，可附 --ci 校验同 SHA 的 CI 记录，产出 report.html + report.md）
+python3 "$RUNNER" finalize --run "<run_dir>" [--ci ./ci-result.json]
 
-# 7. 阻断修复后：Delta 增量复审 Round N+1（自动剔除 merge commit 噪音，继承上轮已 PASS 规则；强制全量加 --full-recheck）
+# 7. 阻断修复后：Delta 增量复审 Round N+1（仅在修复未扩散出失败区且未触及证据文件时继承上轮 PASS；强制全量加 --full-recheck）
 python3 "$RUNNER" recheck --run "<run_dir>"
 ```
 
@@ -162,14 +162,24 @@ python3 "$RUNNER" recheck --run "<run_dir>"
 
 ## 6. 脚本硬校验清单与边界
 
-1. **逐条规则交账**：`checks[]` 必须覆盖本维度全部激活规则编号；缺条、重复、不可 `N/A` 标 `N/A`、`checks[]` 有 `FAIL` 却报维度 `PASS` 均拒收（Delta 复审轮次由脚本自动补齐上轮已继承的 `PASS` 规则）。
-2. **Finding 溯源**：每条 finding 必须带合法 `rule_id`（`RV-*` / `UX-*` / `AP-01..08` / 自定义 `<PREFIX>-<GROUP>-<NN>`）、`severity`、`location`、`problem`、`impact`、`fix`。
-3. **专项底线**：
+1. **版本绑定与防漂移**：
+   - 工作区指纹覆盖 `HEAD` + tracked diff + 未跟踪文件内容（自动排除运行态目录及缓存）；改动任何代码文件（含新增未跟踪文件）后 `next` / `submit` / `finalize` 一律拒收，强制走 `recheck`。
+   - `submit` / `submit-batch` 强制要求本轮 `prompt_token`，将提交锁定到具体 `(run_id, round, lane, fingerprint)`。
+   - `recheck` 不再盲目把未重开维度改盖成新 head：结转维度保留 `verified_head_sha` 并显式写入 `carried_from`（原轮次、原 SHA 与等价依据）；任一维度证据引用了本次改动文件时强制重开；`business_acceptance` 采用 `on_behavior_change`（改到生产代码即重开，仅改测试/文档/lint 配置才结转）。
+   - Delta 模式下，仅当修复局限在失败区（上轮非 PASS 规则或 Finding 引用的文件）或仅改测试/文档/lint 配置、且该条规则证据未引用改动文件时才继承上轮 `PASS`；修复扩散到同桶其他文件时整维重验。
+   - `gate_check.py` 强制每个 `PASS` 步骤带匹配 `commit`；交付/发布模式 `finalize` 校验包内 `commit` 与真实洁净 `HEAD` 一致；提供 `--ci` 或 `ci_required` 时核对 `ci.head_sha` 与成功结论（且 CI 全绿本身永不替代独立验收）。
+2. **逐条规则交账与真实验证**：
+   - `checks[]` 必须覆盖本维度全部激活规则编号；缺条、重复、不可 `N/A` 标 `N/A`、`checks[]` 有 `FAIL` 却报维度 `PASS` 均拒收（Delta 复审轮次由脚本自动补齐仍有效的继承 `PASS` 规则并标注原轮次/SHA/依据）。
+   - `engineering_baseline` 报 `PASS` 必须提供带退出码的 `commands_run`（如 `pytest -q (exit 0)`），杜绝无运行实证放行。
+3. **Finding 溯源与可复现阻断**：
+   - 每条 finding 必须带合法 `rule_id`（`RV-*` / `UX-*` / `AP-01..08` / 自定义 `<PREFIX>-<GROUP>-<NN>`）、`severity`、`location`、`problem`、`impact`、`fix`。
+   - **P0 / P1 / `blocking` 阻断发现**必须额外填写 `repro`（可复跑的命令或界面步骤）、`expected`（意图/验收预期）、`actual`（实际观察结果）；只阻断可证明的问题，`base` 分支既有问题不阻断本次。
+4. **专项底线**：
    - `business_acceptance` 激活 `RV-BIZ-05` 时必须提交 `meta.journey_review.journeys[]`（预期阶段、实际步骤、差异结论与全部 `AP-01..08` 排查状态；命中 `FOUND` 须有对应 Finding）；
    - `code_quality` 命中 React 时必须带合法 React Doctor `meta`（`scope` / `no_telemetry`），跳文件禁标 `PASS`；
    - 已激活的 `ui_ux_experience` 必须执行。提交 `PASS` 或 `FAIL` 时，`meta.ui_ux_review.coverage` 必须逐条包含 R01–R13，每条填写 `status`（`PASS` / `FAIL` / `N/A` / `UNVERIFIED`）和证据或理由 `note`。规则失败要关联发现。全部规则缺少实证或不适用时禁止提交 `PASS`。核心任务缺证据时提交 `BLOCKED` 和补证计划。
    - 发现可带 `finding_kind`（`gate` / `quality` / `enhancement`）与 `change_scope`（`local` / `major`）。`major` 发现必须被 `meta.ui_ux_review.evaluation.decisions[].finding_ids` 引用；决策须含唯一的现状候选、事先声明的 O1–O8 权重、逐项 1–5 分与证据；选替代范式时须同时比较原范式改良候选；被选候选不得触犯门禁；相对现状的退化须论证，核心维度（权重 3）退化须 `escalate: true`；禁止提交 `total_score` / `overall_score`，加权参考分由报告计算。
    - `standard/full` 档还需在 `meta.ux_coverage` 交齐 14 组（70 条）结构化统计（支持 `--ux-all-pass`）；`fast` 档免交此矩阵。激活 `RV-UI-05` 时脚本生成无源码盲测提示并校验 7 项观察点。Bombadil 工具或隔离受阻时标 `BLOCKED`。仅截图必须列出 `unverified_items`，总决为证据不足或存在阻断。
    - 浏览器测试遵守非 UI 后端优先、复杂可运行 UI 前置 Bombadil 的统一边界。
-4. **有范围提前阻断**：存在 `FAIL` 或 `P0/P1` 时允许 `finalize --early-stop --reason "..."`，强制单列未执行维度并产出 HTML 报告。
-5. **无脚本兜底**：宿主无法运行 Python/Shell 时说明原因，按 `references/review-rules.md` 手工核验；涉及 UI/UX 时仍执行 `engineering-ui-ux-audit`，将结论、证据和复验条件纳入同一份 Review。
+5. **有范围提前阻断**：存在 `FAIL` 或 `P0/P1` 时允许 `finalize --early-stop --reason "..."`，强制单列未执行维度并产出 HTML 报告。
+6. **无脚本兜底**：宿主无法运行 Python/Shell 时说明原因，按 `references/review-rules.md` 手工核验；涉及 UI/UX 时仍执行 `engineering-ui-ux-audit`，将结论、证据和复验条件纳入同一份 Review。

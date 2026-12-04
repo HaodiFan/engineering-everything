@@ -297,6 +297,7 @@ class ReviewRunnerTests(unittest.TestCase):
             "summary": "baseline ok",
             "checks": pass_checks(p1["active_rule_ids"], "ok"),
             "evidence": ["pytest ok"],
+            "commands_run": ["pytest -q (exit 0)"],
         })[0])
 
         code, out, _ = self.run_cli(["next", "--run", str(state_dir), "--emit-prompts", "--json"])
@@ -366,7 +367,7 @@ class ReviewRunnerTests(unittest.TestCase):
             "summary": "build & tests green",
             "checks": pass_checks(p1_map["engineering_baseline"]["active_rule_ids"], "ran cmd ok"),
             "evidence": ["pytest: 5 passed", "git diff --check: exit 0"],
-            "commands_run": ["git diff --check", "pytest"],
+            "commands_run": ["git diff --check (exit 0)", "pytest -q (exit 0)"],
         })[0])
 
         # Mid-run `render` command produces a live IN_PROGRESS HTML report
@@ -452,6 +453,9 @@ class ReviewRunnerTests(unittest.TestCase):
                         "impact": "500 error on approval submit",
                         "fix": "Validate payload before access",
                         "verification": "Add negative unit test",
+                        "repro": "python3 -c 'import app; app.hello(None)'",
+                        "expected": "ValidationError on empty payload",
+                        "actual": "500 Internal Server Error",
                     },
                     {
                         "rule_id": "RV-SMELL-01",
@@ -592,7 +596,7 @@ class ReviewRunnerTests(unittest.TestCase):
                     "summary": f"{lid} round 2 ok",
                     "checks": pass_checks(item["active_rule_ids"], "re-verified"),
                     "evidence": [f"{lid} r2 evidence"],
-                    "commands_run": ["pytest"],
+                    "commands_run": ["pytest -q (exit 0)"],
                 }
                 if lid == "business_acceptance":
                     pl["meta"] = {
@@ -682,6 +686,7 @@ class ReviewRunnerTests(unittest.TestCase):
             "summary": "baseline ok",
             "checks": pass_checks(p1_map["engineering_baseline"]["active_rule_ids"], "ok"),
             "evidence": ["pytest"],
+            "commands_run": ["pytest -q (exit 0)"],
         })[0])
         code, out, _ = self.run_cli(["next", "--run", str(state_dir), "--emit-prompts", "--json"])
         p2_map = {i["lane_id"]: i for i in json.loads(out)["ready_lanes"]}
@@ -859,7 +864,7 @@ class ReviewRunnerTests(unittest.TestCase):
                     "summary": f"{lid} ok",
                     "checks": pass_checks(item["active_rule_ids"], "checked"),
                     "evidence": [f"{lid} evidence"],
-                    "commands_run": ["pytest"],
+                    "commands_run": ["pytest -q (exit 0)"],
                 }
                 if lid == "business_acceptance":
                     pl["meta"] = {"acceptance": [{"id": "AC1", "expected": "v2", "actual": "v2", "evidence": ["pytest"], "status": "PASS"}]}
@@ -964,7 +969,7 @@ class ReviewRunnerTests(unittest.TestCase):
                     "summary": f"{lid} passed",
                     "checks": pass_checks(item["active_rule_ids"], "verified"),
                     "evidence": [f"{lid} evidence"],
-                    "commands_run": ["pytest"],
+                    "commands_run": ["pytest -q (exit 0)"],
                 })
                 self.assertEqual(0, code, sub_res)
                 phase_done_seen.extend(m for m in sub_res["milestone_logs"] if "阶段已完成" in m)
@@ -1026,6 +1031,7 @@ class ReviewRunnerTests(unittest.TestCase):
             "summary": "baseline ok",
             "checks": pass_checks(p1_map["engineering_baseline"]["active_rule_ids"], "ok"),
             "evidence": ["pytest"],
+            "commands_run": ["pytest -q (exit 0)"],
         })[0])
 
         # Unlocked UI + business prompts
@@ -1135,7 +1141,7 @@ class ReviewRunnerTests(unittest.TestCase):
         eb = next(d for d in nxt_fast["ready_lanes"] if d["lane_id"] == "engineering_baseline")
         self.assertEqual(0, self.submit_json(fast_dir, "engineering_baseline", {
             "prompt_token": eb["prompt_token"], "status": "PASS", "summary": "ok",
-            "checks": pass_checks(eb["active_rule_ids"], "ok"), "evidence": ["ok"], "commands_run": ["ok"],
+            "checks": pass_checks(eb["active_rule_ids"], "ok"), "evidence": ["ok"], "commands_run": ["pytest -q (exit 0)"],
         })[0])
         _, nxt_fast2_out, _ = self.run_cli(["next", "--run", str(fast_dir), "--emit-prompts", "--json"])
         nxt_fast2 = json.loads(nxt_fast2_out)
@@ -1188,7 +1194,7 @@ class ReviewRunnerTests(unittest.TestCase):
         eb_s = next(d for d in json.loads(nxt_std_out)["ready_lanes"] if d["lane_id"] == "engineering_baseline")
         self.assertEqual(0, self.submit_json(std_dir, "engineering_baseline", {
             "prompt_token": eb_s["prompt_token"], "status": "PASS", "summary": "ok",
-            "checks": pass_checks(eb_s["active_rule_ids"], "ok"), "evidence": ["ok"], "commands_run": ["ok"],
+            "checks": pass_checks(eb_s["active_rule_ids"], "ok"), "evidence": ["ok"], "commands_run": ["pytest -q (exit 0)"],
         })[0])
         _, nxt_std2_out, _ = self.run_cli(["next", "--run", str(std_dir), "--emit-prompts", "--json"])
         ui_s = next(d for d in json.loads(nxt_std2_out)["ready_lanes"] if d["lane_id"] == "ui_ux_experience")
@@ -1250,7 +1256,7 @@ class ReviewRunnerTests(unittest.TestCase):
                 "lane_id": lid, "prompt_token": d["prompt_token"], "status": "PASS",
                 "summary": f"{lid} ok in single batch",
                 "checks": pass_checks(d["active_rule_ids"], "verified"),
-                "evidence": ["pytest ok"], "commands_run": ["pytest"],
+                "evidence": ["pytest ok"], "commands_run": ["pytest -q (exit 0)"],
             }
             if lid == "business_acceptance":
                 pl["meta"] = {"acceptance": [{"id": "AC1", "expected": "v2", "actual": "v2", "evidence": ["pytest"], "status": "PASS"}]}
@@ -1298,22 +1304,28 @@ class ReviewRunnerTests(unittest.TestCase):
                     if c["id"] == "RV-BUG-01":
                         c["status"] = "FAIL"
                         c["note"] = "missing guard"
-                findings = [{"rule_id": "RV-BUG-01", "severity": "P1", "location": "app.py:2", "problem": "p", "impact": "i", "fix": "f"}]
+                findings = [{
+                    "rule_id": "RV-BUG-01", "severity": "P1", "location": "app.py:2",
+                    "problem": "p", "impact": "i", "fix": "f",
+                    "repro": "python3 -c 'import app; app.hello(None)'",
+                    "expected": "returns default string", "actual": "TypeError",
+                }]
             subs.append({
                 "lane_id": lid, "prompt_token": d["prompt_token"], "status": status,
                 "summary": lid, "checks": checks, "evidence": ["checked"], "findings": findings,
+                **({"commands_run": ["pytest -q (exit 0)"]} if lid == "engineering_baseline" else {}),
                 **({"meta": {"acceptance": [{"id": "AC1", "expected": "v2", "actual": "v2", "evidence": ["ok"], "status": "PASS"}]}} if lid == "business_acceptance" else {}),
             })
         self.assertEqual(0, self.run_cli(["submit-batch", "--run", str(state_dir), "--input", "-", "--json"], stdin_data=json.dumps({"submissions": subs}))[0])
 
-        # Fix app.py and recheck -> business_acceptance & security_architecture carried forward; code_quality enters Delta mode!
+        # Fix app.py and recheck -> security_architecture carried forward; business_acceptance reopens on behavioral change; code_quality enters Delta mode!
         (repo / "app.py").write_text("def hello(name: str = 'ok'):\n    return name\n", encoding="utf-8")
         git(repo, "add", "app.py")
         git(repo, "commit", "-m", "fix: guard")
         code, r2_out, _ = self.run_cli(["recheck", "--run", str(state_dir), "--json"])
         self.assertEqual(0, code, r2_out)
         r2 = json.loads(r2_out)
-        self.assertIn("business_acceptance", r2["carried_forward_lanes"])
+        self.assertIn("business_acceptance", r2["reopened_lanes"])
         self.assertIn("security_architecture", r2["carried_forward_lanes"])
         self.assertIn("code_quality", r2["reopened_lanes"])
 

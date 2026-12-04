@@ -6,7 +6,18 @@ Wrapper harness migrations are recorded under `.evozeus-wrapper/docs/migrations/
 
 ## [Unreleased]
 
-- Release `v0.20.0`: moved the entries below under the version header and added `release-notes-v0.20.0.md`.
+- Release `v0.21.0`: moved the entries below under the version header and added `release-notes-v0.21.0.md`.
+
+## [v0.21.0] - 2026-12-04
+
+### Skill changes
+
+- Verdict Integrity — Version Binding, Honest Recheck Inheritance, CI Verification & Reproducible Blockers (`0.21.0`):
+  - **Workspace fingerprint v2 & mandatory `prompt_token`**: `compute_workspace_fingerprint` hashes untracked file contents (excluding run state dir, caches and output dirs); `prompt_token` is now required on every submission.
+  - **Honest `recheck` carry-forward & scoped Delta inheritance**: carried lanes keep their original `verified_head_sha` and write structured `carried_from` equivalence metadata (rendered in `report.html` and appended to the evidence package); any lane whose evidence cites a changed file reopens; `business_acceptance` moves to `on_behavior_change`; Delta PASS checks drop whenever their own evidence cites a changed file or the fix spreads beyond the failing area.
+  - **`gate_check.py` HEAD & CI binding**: every `PASS` step requires a matching `commit` (7+ char prefix match); `--repo` verifies clean checkout `HEAD` (auto-enabled in delivery/release `finalize`); optional `ci` / `ci_required` / `finalize --ci` binds CI SHA and conclusion to `G0` while enforcing that green CI never substitutes for independent verification.
+  - **Reproducible blockers & real baseline execution**: P0/P1/`blocking` findings require `repro`, `expected`, and `actual` (rendered in HTML report); `engineering_baseline` PASS requires `commands_run` recording exit codes.
+  - **Tests**: added `tests/test_verdict_integrity.py` and expanded `tests/test_gate_check.py` (91 passing tests total).
 
 ## [v0.20.0] - 2026-12-04
 

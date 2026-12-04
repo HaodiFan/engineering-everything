@@ -2,7 +2,7 @@
 name: engineering-review-release
 description: Use when reviewing code, PRs, merge readiness, CI failures, release risk, rollback plans, or deciding whether a change is safe to ship.
 metadata:
-  version: 0.20.0
+  version: 0.21.0
 ---
 
 # Engineering Review Release / Review 与发布
@@ -38,9 +38,9 @@ metadata:
        - **维度 5 `ui_ux_experience`**（仅依赖维度 1）：按派发提示加载并执行 [`engineering-ui-ux-audit`](../engineering-ui-ux-audit/SKILL.md)。先独立推导预期旅程；命中 `RV-UI-05` 时先执行隔离的无源码盲测，随后执行适用的 Bombadil 和三层设计评审（正向目标、硬门禁、方案比较），R01–R13 作为审查视角逐条记录。状态图、旅程、现状优势、现状与优化对照、重大改动的方案比较、发现和复验条件随本维度提交并进入总报告。快速档按变更范围执行，免交 14 组矩阵；标准与完整档保留 70 条 UX 规则覆盖。
 3. **阶段 2：上线发布准备与确定性总决（Phase 2 + `finalize`）**：
    - 命中发布/交付/L2+ 时完成 **维度 6 `release_readiness`**（`RV-REL-01`..`03`：业务侧就绪、技术侧放量/监控/已验证回滚、PR/文档生命周期）。
-   - 运行 `finalize --run <run_dir>`：核验全维度全规则无漏检、指纹未漂移、L1+ 独立验收人（`reviewer != dri`），自动调用 `scripts/gate_check.py` 机检并产出 **`report.html` + `report.md`**。已有 P0/P1 阻断可跑 `finalize --early-stop --reason "..."`。
+   - 运行 `finalize --run <run_dir> [--ci <ci.json>]`：核验全维度全规则无漏检、指纹未漂移（含未跟踪文件）、每步 `PASS` 绑定同 `commit`、交付/发布模式下真实 `HEAD` 一致且洁净、CI 记录匹配同 SHA（CI 全绿本身永不替代独立验收）、L1+ 独立验收人（`reviewer != dri`），自动调用 `scripts/gate_check.py` 机检并产出 **`report.html` + `report.md`**。已有可复现 P0/P1 阻断可跑 `finalize --early-stop --reason "..."`。
 4. **修复后 Delta 增量复审（`recheck`）**：
-   - 修复后跑 `recheck --run <run_dir>` 进入 Round N+1：自动用 `git log --no-merges` 剔除合并上游带来的无关文件噪音，精准结转未受影响维度（`business_acceptance` 仅失败重开，`code_quality` / `security_architecture` / `ui_ux_experience` 按实际改到的桶重开）；对重开的非 `always` 维度自动启用 **Delta 模式**——继承上轮已 `PASS` 的规则，只需复验上轮失败/受阻/命中 Finding 的规则（强制全量重审加 `--full-recheck`）。
+   - 修复后跑 `recheck --run <run_dir>` 进入 Round N+1：自动用 `git log --no-merges` 剔除合并上游带来的无关文件噪音；结转未受影响维度时保留原 `verified_head_sha` 并显式记录 `carried_from` 等价依据（`business_acceptance` 改到生产代码即重开，仅改测试/文档/lint 才结转；任一维度证据引用了改动文件也会强制重开）。对重开的非 `always` 维度，仅当修复局限在失败区或非行为文件且单条规则证据未受影响时才继承该条 `PASS`，否则整维重验（强制全量重审加 `--full-recheck`）。
 
 ## 过程日志与 HTML 结果呈现（必做）
 
@@ -54,7 +54,8 @@ metadata:
 按 `references/delivery-gates.md` 第 4 节：先问“业务问题解决了吗”，再看功能、体验、审美和工程底线；只深挖相关项。
 
 - 结论只有三种：**可以交付** / **还不能交付（附最小修改建议）** / **缺证据没法判断（说清缺什么、谁补）**。
-- 没证据不算通过；“CI 绿了”“开发说测过了”只是线索，不是验收结论。**开发用的 Agent 不当验收人**。
+- 没证据不算通过；**CI 全绿本身永不构成验收**，“开发说测过了”只是线索。`engineering_baseline` 报 `PASS` 必须提交带退出码的 `commands_run`；**开发用的 Agent 不当验收人**。
+- **只阻断可证明的问题**：P0/P1 阻断发现必须附 `repro`（可复跑命令或步骤）、`expected`、`actual`；`base` 上已有的历史问题不阻断本次交付。
 - 有发布时，业务侧与技术侧准备必须一起确认。
 
 ## 输出模板（与 `references/output-contracts.md` 对齐）

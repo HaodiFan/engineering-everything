@@ -158,13 +158,14 @@
       "exclude_in_modes": ["audit"],
       "trigger_signals": ["has_code_change"],
       "recheck_policy": "always",
+      "validators": ["executed_commands"],
       "na_reason_default": "纯界面截图/原型审计，无代码变更。",
       "reference_slices": [
         {"file": "checklists.md", "sections": ["通用验证"]},
         {"file": "agent-operating-standards.md", "sections": ["4. Source-Driven Gate", "5. Change Size Rules"]}
       ],
       "anti_rationalizations": [
-        "不得把“CI 绿了”或“开发说测过了”当作本次 commit 的实证。",
+        "CI 全绿本身永不构成验收；不得把“CI 绿了”或“开发说测过了”当作本次 commit 的实证。PASS 必须在 commands_run 中给出实际运行的命令与退出码。",
         "命令不可用或失败必须标 BLOCKED/FAIL，写明尝试命令、原因与补证办法。",
         "工程底线（G0）不可标 N/A，也不可被配置禁用或豁免。"
       ],
@@ -219,7 +220,7 @@
       "allow_na": true,
       "never_waived": false,
       "validators": ["journey_review"],
-      "recheck_policy": "on_failure_only",
+      "recheck_policy": "on_behavior_change",
       "required_in_modes": ["pr", "delivery", "release"],
       "exclude_in_modes": ["audit"],
       "trigger_signals": ["has_code_change", "is_team_delivery"],
@@ -302,6 +303,7 @@
       ],
       "anti_rationalizations": [
         "先拦行为 Bug 与回归，再查 10 类坏味道；命中坏味道必须写明位置、影响、重构手法、前置测试、是否阻塞。",
+        "只阻断可证明的问题：P0/P1 阻断发现必须附 repro（可复跑命令或步骤）、expected、actual；base 分支既有问题单列债务、不阻断本次交付。",
         "React 项目必须仅扫 --scope changed --no-telemetry --no-supply-chain，存量技术债单列不阻断，skipped_files 必标 BLOCKED。",
         "尊重既定产品约定，不因纯风格偏好阻塞合并。"
       ],

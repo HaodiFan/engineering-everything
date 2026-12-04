@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -29,14 +30,14 @@ def passing_package() -> dict:
         "authorization_level": "L1",
         "dri": "alice",
         "reviewer": "bob",
-        "commit": "abc123",
+        "commit": "abc1234",
         "acceptance": [{"id": "AC1", "evidence": ["ci://run/1#ac1"], "status": "PASS"}],
         "steps": [
-            {"id": "G0", "status": "PASS", "evidence": ["ci://run/1"]},
-            {"id": "G1", "status": "PASS", "evidence": ["ci://run/1#e2e"]},
+            {"id": "G0", "status": "PASS", "commit": "abc1234", "evidence": ["ci://run/1"]},
+            {"id": "G1", "status": "PASS", "commit": "abc1234", "evidence": ["ci://run/1#e2e"]},
             {"id": "G2", "status": "N/A", "reason": "no UI change"},
-            {"id": "G4", "status": "PASS", "evidence": ["review://bob/1"]},
-            {"id": "CR", "status": "PASS", "evidence": ["pr://12#review"]},
+            {"id": "G4", "status": "PASS", "commit": "abc1234", "evidence": ["review://bob/1"]},
+            {"id": "CR", "status": "PASS", "commit": "abc1234", "evidence": ["pr://12#review"]},
         ],
     }
 
@@ -162,6 +163,85 @@ class GateCheckTests(unittest.TestCase):
             blocked["steps"][0]["status"] = "BLOCKED"
             good.write_text(json.dumps(blocked), encoding="utf-8")
             self.assertEqual(1, self.gate.main(["check", str(good)]))
+
+    def test_pass_step_without_commit_is_blocked(self) -> None:
+        pkg = passing_package()
+        del pkg["steps"][0]["commit"]
+        result = self.evaluate(pkg)
+        self.assertEqual("BLOCKED", result["effective_status"]["G0"])
+        self.assertFalse(result["releasable"])
+        self.assertTrue(any("not bound to a commit" in p for p in result["problems"]))
+
+    def test_short_and_full_commit_sha_match(self) -> None:
+        pkg = passing_package()
+        pkg["commit"] = "abc1234567890abcdef1234567890abcdef12345"
+        result = self.evaluate(pkg)
+        self.assertTrue(result["releasable"], result["problems"])
+
+    def test_repo_head_and_clean_tree_binding(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp) / "repo"
+            repo.mkdir()
+            for cmd in (
+                ["git", "-C", str(repo), "init", "-b", "main"],
+                ["git", "-C", str(repo), "config", "user.email", "t@example.com"],
+                ["git", "-C", str(repo), "config", "user.name", "Test"],
+            ):
+                subprocess.run(cmd, check=True, capture_output=True)
+            (repo / "a.txt").write_text("v1\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "a.txt"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "init"], check=True, capture_output=True)
+            head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+
+            pkg = passing_package()
+            pkg["commit"] = head[:12]
+            for s in pkg["steps"]:
+                if s["status"] == "PASS":
+                    s["commit"] = head[:12]
+            pkg_file = Path(temp) / "pkg.json"
+            pkg_file.write_text(json.dumps(pkg), encoding="utf-8")
+            self.assertEqual(0, self.gate.main(["check", str(pkg_file), "--repo", str(repo), "--json"]))
+
+            # Dirty tracked change invalidates package
+            (repo / "a.txt").write_text("v2\n", encoding="utf-8")
+            res_dirty = self.gate.evaluate(pkg, self.gate.repo_state(repo))
+            self.assertFalse(res_dirty["releasable"])
+            self.assertTrue(any("uncommitted tracked changes" in p for p in res_dirty["problems"]))
+
+            # New commit invalidates package for old HEAD
+            subprocess.run(["git", "-C", str(repo), "add", "a.txt"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "v2"], check=True, capture_output=True)
+            res_stale = self.gate.evaluate(pkg, self.gate.repo_state(repo))
+            self.assertFalse(res_stale["releasable"])
+            self.assertTrue(any("repository HEAD is" in p for p in res_stale["problems"]))
+
+    def test_ci_binding_and_green_ci_never_overrides_blocked_step(self) -> None:
+        pkg = passing_package()
+        pkg["ci"] = {"head_sha": "abc1234", "conclusion": "success", "run_id": "gh-101"}
+        self.assertTrue(self.evaluate(pkg)["releasable"])
+
+        # Mismatched CI commit blocks G0
+        stale_ci = passing_package()
+        stale_ci["ci"] = {"head_sha": "deadbeef", "conclusion": "success", "run_id": "gh-100"}
+        res = self.evaluate(stale_ci)
+        self.assertFalse(res["releasable"])
+        self.assertEqual("BLOCKED", res["effective_status"]["G0"])
+
+        # Failed CI blocks G0
+        failed_ci = passing_package()
+        failed_ci["ci"] = {"head_sha": "abc1234", "conclusion": "failure", "run_id": "gh-102"}
+        self.assertFalse(self.evaluate(failed_ci)["releasable"])
+
+        # ci_required without ci record blocks release
+        req_ci = passing_package()
+        req_ci["ci_required"] = True
+        self.assertFalse(self.evaluate(req_ci)["releasable"])
+
+        # Green CI alone never makes an unverified step PASS
+        green_only = passing_package()
+        green_only["ci"] = {"head_sha": "abc1234", "conclusion": "success", "run_id": "gh-103"}
+        green_only["steps"][4]["status"] = "BLOCKED"
+        self.assertFalse(self.evaluate(green_only)["releasable"])
 
 
 if __name__ == "__main__":

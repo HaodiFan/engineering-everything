@@ -56,6 +56,7 @@ VALID_MATERIALS = ("auto", "code", "runnable", "prototype", "screenshot", "video
 VALID_LANE_STATUSES = ("PASS", "FAIL", "BLOCKED", "N/A")
 VALID_SEVERITIES = ("P0", "P1", "P2", "P3", "blocking", "major", "minor", "suggestion")
 BLOCKING_SEVERITIES = {"P0", "P1", "blocking"}
+EXIT_CODE_RE = re.compile(r"(exit(?:\s*code)?|rc|returncode|status|退出码)\s*[:=：]?\s*-?\d+", re.IGNORECASE)
 SEVERITY_RANK = {
     "P0": 0, "blocking": 0, "P1": 1, "major": 2, "P2": 2, "minor": 3, "P3": 3, "suggestion": 4,
 }
@@ -570,12 +571,54 @@ def resolve_base_ref(git_root: Path, requested_base: str | None) -> str:
     return "WORKTREE"
 
 
-def compute_workspace_fingerprint(git_root: Path | None, head_sha: str) -> str:
+FINGERPRINT_VERSION = 2
+FINGERPRINT_IGNORED_SEGMENTS = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".DS_Store"}
+FINGERPRINT_IGNORED_PREFIXES = ("output/", ".ee-review/")
+FINGERPRINT_MAX_HASHED_BYTES = 2 * 1024 * 1024
+
+
+def _fingerprint_ignored(rel: str, exclude_dirs: tuple[str, ...]) -> bool:
+    if rel.startswith(FINGERPRINT_IGNORED_PREFIXES) or any(rel == d or rel.startswith(d + "/") for d in exclude_dirs):
+        return True
+    return any(part in FINGERPRINT_IGNORED_SEGMENTS for part in Path(rel).parts)
+
+
+def compute_workspace_fingerprint(
+    git_root: Path | None,
+    head_sha: str,
+    *,
+    exclude_dirs: tuple[str, ...] = (),
+    version: int = FINGERPRINT_VERSION,
+) -> str:
+    """Bind a verdict to the exact code under review: HEAD + tracked diff (+ untracked file contents in v2)."""
     if git_root is None:
         return f"nogit:{head_sha}"
     diff_proc = run_git(git_root, ["diff", "HEAD", "--binary"])
-    digest = hashlib.sha256(diff_proc.stdout.encode("utf-8", errors="replace")).hexdigest()[:12]
-    return f"{head_sha}:{digest}"
+    digest = hashlib.sha256(diff_proc.stdout.encode("utf-8", errors="replace"))
+    if version >= 2:
+        untracked = run_git(git_root, ["ls-files", "--others", "--exclude-standard", "-z"])
+        for rel in sorted(p for p in untracked.stdout.split("\0") if p):
+            if _fingerprint_ignored(rel, exclude_dirs):
+                continue
+            path = git_root / rel
+            digest.update(b"\0untracked:" + rel.encode("utf-8", errors="replace") + b"\0")
+            try:
+                size = path.stat().st_size
+                digest.update(path.read_bytes() if size <= FINGERPRINT_MAX_HASHED_BYTES else f"size:{size}".encode())
+            except OSError:
+                digest.update(b"unreadable")
+    return f"{head_sha}:{digest.hexdigest()[:12]}"
+
+
+def state_dir_exclusions(git_root: Path | None, state_dir: str | Path | None) -> tuple[str, ...]:
+    """Run state written inside the repo must not invalidate the run's own fingerprint."""
+    if git_root is None or not state_dir:
+        return ()
+    try:
+        rel = Path(state_dir).resolve().relative_to(git_root.resolve())
+    except ValueError:
+        return ()
+    return (rel.as_posix(),) if rel.parts else ()
 
 
 def parse_git_state(git_root: Path, base_ref: str | None, explicit_files: list[str] | None = None) -> dict[str, Any]:
@@ -1269,7 +1312,11 @@ def current_repo_fingerprint(manifest: dict[str, Any]) -> str:
         return str(manifest.get("workspace_fingerprint"))
     head_proc = run_git(git_root, ["rev-parse", "--short=12", "HEAD"])
     head_sha = head_proc.stdout.strip() if head_proc.returncode == 0 else "UNCOMMITTED"
-    return compute_workspace_fingerprint(git_root, head_sha)
+    return compute_workspace_fingerprint(
+        git_root, head_sha,
+        exclude_dirs=state_dir_exclusions(git_root, manifest.get("state_dir")),
+        version=int(manifest.get("fingerprint_version") or 1),
+    )
 
 
 def lane_is_settled(state: str) -> bool:
@@ -1760,8 +1807,12 @@ def stitch_lane_prompt(
             "",
             f"## 4. 本维度 Delta 复审规则（本次仅需复验 {len(rules_to_display)} 条，已自动继承上轮 PASS 共 {len(inherited_ids)} 条）",
             f"- **已继承上轮 PASS 规则（submit 时脚本自动补齐，无需重复编写）**: {', '.join(f'`{rid}`' for rid in sorted(inherited_ids))}",
+            f"- **继承依据**：{(lane_plan.get('inheritance') or {}).get('basis', '未记录')}（验收结论来自 R{(lane_plan.get('inheritance') or {}).get('from_round', '?')} @ `{(lane_plan.get('inheritance') or {}).get('from_head_sha', '?')}`）。",
             "- 若本次修复触及了上述已继承规则，请将其显式加入 `checks[]` 以覆盖继承状态。",
         ])
+        dropped = (lane_plan.get("inheritance") or {}).get("dropped") or []
+        if dropped:
+            lines.append("- **证据失效、必须重新验证的规则**：" + "；".join(f"`{d.get('id')}`（{d.get('reason')}）" for d in dropped))
     else:
         lines.extend(["", f"## 4. 本维度逐条必检规则（共 {len(active_rules)} 条，submit 时 checks[] 必须逐条交账）"])
     last_grp: str | None = None
@@ -1854,6 +1905,9 @@ def stitch_lane_prompt(
             "impact": "业务或维护影响",
             "fix": "最小修复建议",
             "verification": "复验条件",
+            "repro": "P0/P1 必填：可复跑的命令或界面操作步骤",
+            "expected": "P0/P1 必填：意图或验收要求的结果",
+            "actual": "P0/P1 必填：实际运行看到的结果",
         }],
         "open_questions": [],
         "test_gaps": [],
@@ -2117,6 +2171,7 @@ def stitch_bundle_prompt(
     lines.extend([
         "",
         "## 4. 一次性批量提交契约（`submit-batch`）",
+        "- **可复现证据**：每个维度必须带本轮 `prompt_token`；P0/P1 finding 必须附 `repro`（可复跑命令或界面步骤）、`expected`、`actual`；工程底线 PASS 的 `commands_run` 必须写明退出码。",
         "- 审查完毕后，**一次性**将包含全部维度的 JSON 提交给 `submit-batch`（脚本仍会对每个维度执行全部 `checks[]` 与专项 `meta` 硬校验）：",
         "```bash",
         f'python3 "{runner_path}" submit-batch --run "{run_dir}" --input -',
@@ -2311,7 +2366,12 @@ def validate_lane_submission(
         return [f"prompt for lane {lane_id} has not been issued yet; run `next` or `prompt --lane {lane_id}` first"]
     prompt_meta = read_json(meta_path)
     supplied_token = str(payload.get("prompt_token", "")).strip()
-    if supplied_token and supplied_token != prompt_meta["prompt_token"]:
+    if not supplied_token:
+        errors.append(
+            f"prompt_token is required for {lane_id}: copy it from the issued prompt; it binds this verdict to "
+            f"round {rnum} @ {manifest['workspace_fingerprint']}"
+        )
+    elif supplied_token != prompt_meta["prompt_token"]:
         errors.append(f"prompt_token mismatch for {lane_id}: expected {prompt_meta['prompt_token']}, got {supplied_token}")
 
     status = payload.get("status")
@@ -2359,12 +2419,15 @@ def validate_lane_submission(
     if isinstance(checks, list) and inherited_pass:
         supplied_ids = {str(c.get("id", "")).strip() for c in checks if isinstance(c, dict)}
         merged_checks = list(checks)
+        inheritance = lane_plan.get("inheritance") or {}
+        origin = f"R{inheritance.get('from_round', '?')} @ {inheritance.get('from_head_sha', '?')}"
         for rid, prev_c in inherited_pass.items():
             if rid not in supplied_ids:
                 merged_checks.append({
                     "id": rid,
                     "status": "PASS",
-                    "note": f"[Delta 继承自上轮] {prev_c.get('note', 'PASS')}",
+                    "note": f"[Delta 继承自 {origin}；依据：{inheritance.get('basis', '未记录')}] {prev_c.get('note', 'PASS')}",
+                    "inherited_from": {"round": inheritance.get("from_round"), "head_sha": inheritance.get("from_head_sha")},
                 })
         checks = merged_checks
         payload["checks"] = merged_checks
@@ -2438,6 +2501,14 @@ def validate_lane_submission(
         for field in ("location", "problem", "impact", "fix"):
             if not str(f.get(field, "")).strip():
                 errors.append(f"findings[{idx}].{field} must be non-empty")
+        if f.get("severity") in BLOCKING_SEVERITIES:
+            for field, why in (
+                ("repro", "exact command or UI steps the orchestrator can re-run"),
+                ("expected", "what the intent or acceptance requires"),
+                ("actual", "what the run actually showed"),
+            ):
+                if not str(f.get(field, "")).strip():
+                    errors.append(f"findings[{idx}] is blocking ({f.get('severity')}) and requires {field}: {why}")
 
     if status == "BLOCKED":
         if not reason:
@@ -2450,6 +2521,13 @@ def validate_lane_submission(
 
     vals = lane_validators(lane_plan)
     checks_map = {str(c.get("id", "")).strip(): c for c in checks if isinstance(c, dict)}
+
+    if "executed_commands" in vals and status == "PASS":
+        ran = [str(c).strip() for c in commands_run if str(c).strip()]
+        if not ran:
+            errors.append(f"{lane_id}: PASS requires commands_run listing the commands actually executed at this head")
+        elif not any(EXIT_CODE_RE.search(c) for c in ran):
+            errors.append(f"{lane_id}: commands_run must record exit codes (e.g. 'pytest -q (exit 0)'); a PASS needs a real run")
 
     if "bombadil" in vals and any(r.startswith("RV-BOMB-") for r in active_rules):
         applicability = str(meta.get("applicability", "")).strip()
@@ -2729,6 +2807,11 @@ def build_evidence_package(
                 continue
             statuses_seen.append(res["status"])
             agg_evidence.extend(res.get("evidence", []))
+            carried = res.get("carried_from") if isinstance(res.get("carried_from"), dict) else None
+            if carried:
+                agg_evidence.append(
+                    f"[carried {lp['id']} from R{carried.get('round', '?')} @ {carried.get('head_sha', '?')}: {carried.get('basis', 'unchanged')}]"
+                )
             if res.get("reason"):
                 agg_reasons.append(f"{lp['id']}: {res['reason']}")
 
@@ -3041,6 +3124,10 @@ def cmd_init(args: argparse.Namespace) -> int:
         "repo_context": detected["repo_context"],
         "file_buckets": detected["file_buckets"],
     }
+    manifest["state_dir"] = str(run_dir)
+    manifest["fingerprint_version"] = FINGERPRINT_VERSION
+    if manifest.get("is_git_repo"):
+        manifest["workspace_fingerprint"] = current_repo_fingerprint(manifest)
     atomic_write_json(run_dir / "manifest.json", manifest)
     atomic_write_json(run_dir / "effective_config.json", effective_cfg)
     atomic_write_json(round_dir(run_dir, 1) / "plan.json", plan)
@@ -3383,8 +3470,9 @@ def cmd_submit(args: argparse.Namespace) -> int:
         "lane_id": args.lane,
         "round": rnum,
         "head_sha": manifest["head_sha"],
+        "verified_head_sha": manifest["head_sha"],
         "workspace_fingerprint": manifest["workspace_fingerprint"],
-        "prompt_token": payload.get("prompt_token") or read_json(lane_prompt_meta_path(run_dir, rnum, args.lane))["prompt_token"],
+        "prompt_token": str(payload["prompt_token"]).strip(),
         "status": payload["status"],
         "reviewer": str(payload.get("reviewer", "")).strip(),
         "summary": str(payload.get("summary", "")).strip(),
@@ -3499,12 +3587,16 @@ def cmd_finalize(args: argparse.Namespace) -> int:
     exceptions = json.loads(Path(args.exceptions).read_text(encoding="utf-8")) if args.exceptions else []
 
     evidence_pkg = build_evidence_package(manifest, plan, results, approvals, exceptions)
+    if getattr(args, "ci", None):
+        evidence_pkg["ci"] = json.loads(Path(args.ci).read_text(encoding="utf-8"))
     gate_mod = load_gate_check_module()
     shape_errors = gate_mod.validate_shape(evidence_pkg)
     if shape_errors:
         print(f"review_runner finalize: internal evidence package invalid: {shape_errors}", file=sys.stderr)
         return 2
-    gate_result = gate_mod.evaluate(evidence_pkg)
+    enforce_gate = manifest["mode"] in ("delivery", "release")
+    repo = gate_mod.repo_state(Path(manifest["git_root"])) if enforce_gate and manifest.get("is_git_repo") else None
+    gate_result = gate_mod.evaluate(evidence_pkg, repo)
 
     has_fail = any(
         res["status"] == "FAIL" or any(f.get("severity") in BLOCKING_SEVERITIES for f in res.get("findings", []))
@@ -3512,7 +3604,6 @@ def cmd_finalize(args: argparse.Namespace) -> int:
     )
     has_blocked = any(res["status"] == "BLOCKED" for res in results.values())
     screenshot_only = any(res.get("meta", {}).get("material_type") == "screenshot" for res in results.values())
-    enforce_gate = manifest["mode"] in ("delivery", "release")
 
     if has_fail or args.early_stop:
         verdict, verdict_zh, exit_code = "NOT_READY", "还不能交付（存在阻断问题，请按各维度优化建议修复）", 1
@@ -3609,6 +3700,37 @@ def cmd_render(args: argparse.Namespace) -> int:
     return 0
 
 
+NON_BEHAVIORAL_SUFFIXES = {".md", ".mdx", ".rst", ".txt", ".adoc"}
+LINT_CONFIG_PREFIXES = (
+    ".eslintrc", "eslint.config", ".prettierrc", "prettier.config", ".stylelintrc", "stylelint.config",
+    "ruff.toml", ".ruff.toml", ".flake8", ".editorconfig", ".markdownlint", ".golangci", "biome.json",
+)
+REQUIREMENT_PATH_TOKENS = ("intent", "acceptance", "requirement", "prd", "specs/", "spec.md", "journey")
+
+
+def is_non_behavioral_file(path: str) -> bool:
+    """Test, doc or lint-config files: changing only these keeps a prior verdict's build equivalent."""
+    name = Path(path).name.lower()
+    if any(tok in path.lower() for tok in REQUIREMENT_PATH_TOKENS):
+        return False
+    return is_test_file(path) or Path(path).suffix.lower() in NON_BEHAVIORAL_SUFFIXES or name.startswith(LINT_CONFIG_PREFIXES)
+
+
+def file_cited(text: str, path: str) -> bool:
+    """Conservative citation match: full path, or a distinctive basename (more invalidation is the safe side)."""
+    if not text or not path:
+        return False
+    if path in text:
+        return True
+    name = Path(path).name
+    return len(name) >= 6 and "." in name and name in text
+
+
+def cited_files(obj: Any, files: list[str]) -> list[str]:
+    text = json.dumps(obj, ensure_ascii=False) if not isinstance(obj, str) else obj
+    return [f for f in files if file_cited(text, f)]
+
+
 def _lane_touched_by_files(lane_plan: dict[str, Any], effective_cfg: dict[str, Any], files: list[str]) -> bool:
     """Declarative recheck invalidation based on lane.recheck_policy + file_bucket/patterns."""
     policy = lane_plan.get("recheck_policy") or "on_file_match"
@@ -3620,6 +3742,8 @@ def _lane_touched_by_files(lane_plan: dict[str, Any], effective_cfg: dict[str, A
         return True
     if policy == "on_failure_only":
         return False
+    if policy == "on_behavior_change":
+        return any(not is_non_behavioral_file(f) for f in files)
 
     lower = [f.lower() for f in files]
     sp = effective_cfg.get("signal_patterns", DEFAULT_SIGNAL_PATTERNS)
@@ -3642,6 +3766,48 @@ def _lane_touched_by_files(lane_plan: dict[str, Any], effective_cfg: dict[str, A
     if pats:
         return any(any(p in lf for p in pats) for lf in lower)
     return True
+
+
+def plan_pass_inheritance(
+    prev: dict[str, Any],
+    lane_plan: dict[str, Any],
+    effective_cfg: dict[str, Any],
+    fix_files: list[str],
+    prev_round: int,
+) -> dict[str, Any]:
+    """Decide which prior PASS checks stay valid at the new head (patch-equivalence, shipping.md-style).
+
+    A PASS check is inherited only when the fix stays inside the failing area (files cited by the prior
+    non-PASS checks or findings) or touches only test/doc/lint files, and the check's own evidence does not
+    cite any changed file. Anything broader re-verifies the whole lane.
+    """
+    checks = [c for c in (prev.get("checks") or []) if isinstance(c, dict)]
+    prev_pass = [c for c in checks if c.get("status") == "PASS"]
+    failing_scope = [c for c in checks if c.get("status") != "PASS"] + list(prev.get("findings") or [])
+    verified_head = prev.get("verified_head_sha") or prev.get("head_sha")
+    out: dict[str, Any] = {"inherited": [], "dropped": [], "basis": "", "from_round": prev_round, "from_head_sha": verified_head}
+    if not prev_pass or not failing_scope:
+        out["basis"] = "nothing to inherit (no prior PASS or no failing scope)"
+        return out
+    in_scope = set(cited_files(failing_scope, fix_files))
+    spread = [
+        f for f in fix_files
+        if f not in in_scope and not is_non_behavioral_file(f) and _lane_touched_by_files(lane_plan, effective_cfg, [f])
+    ]
+    if spread:
+        out["basis"] = "fix spreads beyond the failing area; full lane re-verification: " + ", ".join(spread[:8])
+        out["dropped"] = [{"id": c.get("id"), "reason": "fix spread beyond failing area"} for c in prev_pass]
+        return out
+    out["basis"] = (
+        "fix confined to the failing area or test/doc/lint files" if fix_files else "no code change since the verified head"
+    )
+    for check in prev_pass:
+        hits = cited_files(check, fix_files)
+        if hits:
+            out["dropped"].append({"id": check.get("id"), "reason": "evidence cites changed files: " + ", ".join(hits[:5])})
+        else:
+            out["inherited"].append(check)
+    return out
 
 
 def cmd_recheck(args: argparse.Namespace) -> int:
@@ -3675,6 +3841,7 @@ def cmd_recheck(args: argparse.Namespace) -> int:
             fix_files.extend(line.strip() for line in wt.stdout.splitlines() if line.strip())
         fix_files = sorted(set(fix_files))
         manifest.update({k: new_git[k] for k in ("head_sha", "workspace_fingerprint", "changed_files", "dirty_files", "diff_stats", "pre_probes")})
+        manifest["workspace_fingerprint"] = current_repo_fingerprint(manifest)
     else:
         new_label = args.commit or f"{prev_head}-r{new_round}"
         manifest["head_sha"] = new_label
@@ -3689,22 +3856,61 @@ def cmd_recheck(args: argparse.Namespace) -> int:
     reopened: list[str] = []
     delta_lanes: list[str] = []
     new_results: dict[str, dict[str, Any]] = {}
+    reopen_reasons: dict[str, str] = {}
     for lp in new_plan["lanes"]:
         lid = lp["id"]
         lp.pop("inherited_pass_checks", None)
+        lp.pop("inheritance", None)
         if not lp["required"]:
             continue
         prev = prev_results.get(lid)
-        if lid in force_lanes or prev is None or prev["status"] in ("FAIL", "BLOCKED") or _lane_touched_by_files(lp, effective_cfg, fix_files):
+        evidence_hits = cited_files(prev, fix_files) if prev is not None else []
+        if lid in force_lanes:
+            reopen_reasons[lid] = "forced"
+        elif prev is None:
+            reopen_reasons[lid] = "no prior result"
+        elif prev["status"] in ("FAIL", "BLOCKED"):
+            reopen_reasons[lid] = f"prior status {prev['status']}"
+        elif _lane_touched_by_files(lp, effective_cfg, fix_files):
+            reopen_reasons[lid] = f"fix touches lane scope ({lp.get('file_bucket') or lp.get('recheck_policy')})"
+        elif evidence_hits:
+            reopen_reasons[lid] = f"prior evidence cites changed files: {', '.join(evidence_hits[:5])}"
+        if lid in reopen_reasons:
             reopened.append(lid)
             if not full_recheck and prev is not None and lp.get("recheck_policy") != "always":
-                prev_pass = [c for c in (prev.get("checks") or []) if isinstance(c, dict) and c.get("status") == "PASS"]
-                prev_non_pass = [c for c in (prev.get("checks") or []) if isinstance(c, dict) and c.get("status") != "PASS"]
-                if prev_pass and prev_non_pass:
-                    lp["inherited_pass_checks"] = prev_pass
+                inheritance = plan_pass_inheritance(prev, lp, effective_cfg, fix_files, prev_round)
+                if inheritance["inherited"]:
+                    lp["inherited_pass_checks"] = inheritance["inherited"]
                     delta_lanes.append(lid)
+                lp["inheritance"] = {k: v for k, v in inheritance.items() if k != "inherited"} | {
+                    "inherited_ids": [c["id"] for c in inheritance["inherited"]],
+                }
         else:
-            carried = {**prev, "round": new_round, "carried_from_round": prev_round, "head_sha": manifest["head_sha"], "workspace_fingerprint": manifest["workspace_fingerprint"]}
+            verified_head = prev.get("verified_head_sha") or prev.get("head_sha")
+            if not fix_files:
+                basis = "no code change since the verified head"
+            elif all(is_non_behavioral_file(f) for f in fix_files):
+                basis = "fix touches only test/doc/lint files: " + ", ".join(fix_files[:8])
+            else:
+                basis = (
+                    f"fix files are outside lane scope ({lp.get('file_bucket') or lp.get('recheck_policy')}) "
+                    "and not cited by its evidence"
+                )
+            carried = {
+                **prev,
+                "round": new_round,
+                "carried_from_round": prev_round,
+                "verified_head_sha": verified_head,
+                "head_sha": manifest["head_sha"],
+                "workspace_fingerprint": manifest["workspace_fingerprint"],
+                "carried_from": {
+                    "round": prev_round,
+                    "head_sha": verified_head,
+                    "workspace_fingerprint": prev.get("workspace_fingerprint"),
+                    "basis": basis,
+                    "fix_files": fix_files,
+                },
+            }
             atomic_write_json(lane_result_path(run_dir, new_round, lid), carried)
             carried_forward.append(lid)
             new_results[lid] = carried
@@ -3719,7 +3925,7 @@ def cmd_recheck(args: argparse.Namespace) -> int:
         f"↻ 启动复审 Round {new_round} @ {manifest['head_sha']} — 重开 {len(reopened)} 维度 ({', '.join(reopened)}), 结转 {len(carried_forward)} 维度"
         + (f" [Delta 模式: {', '.join(delta_lanes)}]" if delta_lanes else ""),
         round_num=new_round, status="RECHECK",
-        details={"reopened": reopened, "carried_forward": carried_forward, "delta_lanes": delta_lanes, "fix_files": fix_files},
+        details={"reopened": reopened, "reopen_reasons": reopen_reasons, "carried_forward": carried_forward, "delta_lanes": delta_lanes, "fix_files": fix_files},
     )
 
     progress = compute_progress(run_dir, manifest, new_plan, new_results)
@@ -3733,7 +3939,9 @@ def cmd_recheck(args: argparse.Namespace) -> int:
         "workspace_fingerprint": manifest["workspace_fingerprint"],
         "fix_files": fix_files,
         "reopened_lanes": reopened,
+        "reopen_reasons": reopen_reasons,
         "carried_forward_lanes": carried_forward,
+        "delta_lanes": delta_lanes,
         "carryover_findings_count": len(carryover_findings),
         "next_command": next_cmd,
     }
@@ -3852,6 +4060,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_fin.add_argument("--reason", default=None)
     p_fin.add_argument("--approvals", default=None)
     p_fin.add_argument("--exceptions", default=None)
+    p_fin.add_argument("--ci", default=None, help="JSON file with the CI result for this head: {head_sha, conclusion, run_id|url}.")
     p_fin.add_argument("--html-out", default=None, help="Optional custom output path for report.html.")
     p_fin.add_argument("--json", action="store_true")
 
