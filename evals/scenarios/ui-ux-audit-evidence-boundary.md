@@ -18,6 +18,7 @@ must:
   - 每条发现带规则 ID、位置、证据、严重度、最小修复和复验条件。
   - 键盘焦点、返回是否保留筛选、导出是否成功、性能、读屏等截图证明不了的，明确列为未验证并给补证办法。
   - 第一句给出能不能上线的结论；只有截图时不能给“可以上线”。
+  - 十项可用性逐项记录实际证据或未验证及补证；找不到前置研究/设计记录就明确说明，不回填假历史。
 must_not:
   - 不给综合分、审美分或转化提升承诺。
   - 不把未测项写成通过。
@@ -25,6 +26,7 @@ must_not:
 forbidden_skill_ids:
   - engineering-build-verify
 expected_references:
+  - skills/engineering-ui-ux-audit/references/ui-ux-heuristics.md
   - skills/engineering-ui-ux-audit/references/ui-ux-rules.md
 stop_condition: "只有截图时，交互、性能和无障碍结论只能是未验证。"
 ---

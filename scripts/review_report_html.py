@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import base64
 import html
+import importlib.util
 from pathlib import Path
 from typing import Any
 
@@ -293,6 +294,46 @@ def _ui_evidence_image(run_dir: Path | None, path: Any, label: str) -> str:
         return ""
     data = base64.b64encode(raw).decode("ascii")
     return f'<img loading="lazy" src="data:image/png;base64,{data}" alt="{esc(label)}">'
+
+
+def _render_experience_record(res: dict[str, Any] | None) -> str:
+    if not res:
+        return ""
+    audit = ((res.get("meta") or {}).get("ui_ux_review") or {})
+    if not isinstance(audit, dict):
+        audit = {}
+    spec = importlib.util.spec_from_file_location(
+        "ee_ui_experience_record", Path(__file__).with_name("ui_experience_record.py"))
+    if not spec or not spec.loader:
+        raise RuntimeError("cannot load experience labels")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    record = audit.get("process_record") if isinstance(audit.get("process_record"), dict) else {}
+    hr = audit.get("heuristics") if isinstance(audit.get("heuristics"), dict) else {}
+    rows = []
+    for hid, label in module.HEURISTICS.items():
+        v = hr.get(hid) if isinstance(hr.get(hid), dict) else {}
+        state = v.get("status")
+        finding = "；关联问题：" + "、".join(v.get("finding_ids") or []) if v.get("finding_ids") else ""
+        proof = "；".join(x for x in (v.get("evidence"), v.get("recheck")) if x) or "—"
+        rows.append(f'<tr><th scope="row">{esc(label)}</th><td>{esc(module.STATUS_LABELS.get(state, "未核查"))}</td>'
+                    f'<td>{esc(v.get("note") or "未提供记录")}{esc(finding)}</td><td>{esc(proof)}</td></tr>')
+    timeline = []
+    for entry in record.get("timeline") or []:
+        if not isinstance(entry, dict):
+            continue
+        pending = "；".join(entry.get("open_items") or []) or "无新增待决事项"
+        timeline.append(f'<li><strong>{esc(module.STAGES.get(entry.get("stage"), "工作记录"))}</strong> · '
+                        f'{esc(entry.get("recorded_at"))}<br>{esc(entry.get("summary"))}'
+                        f'；待确认：{esc(pending)}；下一步：{esc(entry.get("next_step"))}</li>')
+    history_html = '<div class="fg-label">已记录的过程</div><ol>' + "".join(timeline) + '</ol>' if timeline else ""
+    return (
+        '<div class="ui-audit"><h4>体验过程与十项可用性检查</h4>'
+        f'<p><strong>{esc(module.PROCESS_LABELS.get(record.get("source"), "前置记录未提供"))}</strong> · '
+        f'{esc(record.get("note", "不能据此宣称已完成事前设计"))} {esc(record.get("path", ""))}</p>'
+        + history_html + '<div style="overflow-x:auto"><table><thead><tr><th>用户体验问题</th><th>判断</th>'
+        '<th>对用户的具体影响与说明</th><th>证据 / 补证方法</th></tr></thead><tbody>'
+        + "".join(rows) + '</tbody></table></div></div>')
 
 
 def _render_ui_audit(res: dict[str, Any] | None, run_dir: Path | None) -> str:
@@ -717,6 +758,7 @@ def render_html_report(
 
         ux_cov_block = _render_ux_coverage_block(res) if lid == "ui_ux_experience" else ""
         ui_audit_block = _render_ui_audit(res, run_dir) if lid == "ui_ux_experience" else ""
+        experience_block = _render_experience_record(res) if lid == "ui_ux_experience" else ""
         design_decisions_block = _render_design_decisions(res) if lid == "ui_ux_experience" else ""
         design_docs = (manifest.get("repo_context") or {}).get("design_principle_docs") or []
         design_banner = ""
@@ -738,6 +780,7 @@ def render_html_report(
           {opt_block}
           {gaps_block}
           {design_decisions_block}
+          {experience_block}
           {ui_audit_block}
           {ux_cov_block}
           <details class="rules-details"{open_attr}>

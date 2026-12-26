@@ -43,6 +43,11 @@
     "user_and_scenario": {
       "type": "string"
     },
+    "experience_record": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Project-relative path to the ongoing experience decision JSON record for new or substantially changed user-facing work. Omit for local changes or historical review-only tasks."
+    },
     "journeys": {
       "type": "array",
       "description": "Optional implementation-agnostic user journeys for user-facing workflows, navigation, workspaces, cross-role or async tasks. Deliberately avoid naming pages, tabs, buttons, or internal modules.",

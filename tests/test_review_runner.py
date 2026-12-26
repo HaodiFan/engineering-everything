@@ -73,7 +73,12 @@ def pass_checks(rule_ids: list[str], note: str = "verified") -> list[dict[str, s
 
 
 def sample_ui_review() -> dict:
-    return {"coverage": {f"R{i:02d}": {"status": "PASS", "note": "observed on S01"} for i in range(1, 14)}}
+    return {
+        "coverage": {f"R{i:02d}": {"status": "PASS", "note": "observed on S01"} for i in range(1, 14)},
+        "heuristics": {f"H{i:02d}": {"status": "PASS", "note": f"fixture observation {i}",
+                                    "evidence": f"S01 test evidence {i}"} for i in range(1, 11)},
+        "process_record": {"source": "review_only", "note": "independent fixture review"},
+    }
 
 
 def full_ux_coverage(
@@ -1180,6 +1185,17 @@ class ReviewRunnerTests(unittest.TestCase):
         self.assertEqual(2, code)
         self.assertTrue(any("required for major design changes: F01" in e for e in result["errors"]))
         fast_payload.pop("findings")
+        fast_payload["meta"]["ui_ux_review"] = sample_ui_review()
+        missing = fast_payload["meta"]["ui_ux_review"]["heuristics"].pop("H10")
+        code, result = self.submit_json(fast_dir, "ui_ux_experience", fast_payload)
+        self.assertEqual(2, code)
+        self.assertTrue(any("H10" in e for e in result["errors"]))
+        fast_payload["meta"]["ui_ux_review"]["heuristics"]["H10"] = missing
+        fast_payload["meta"]["ui_ux_review"]["heuristics"]["H07"] = {
+            "status": "ISSUE", "note": "重复工作需重新定位", "evidence": "S02", "finding_ids": ["missing"]}
+        code, result = self.submit_json(fast_dir, "ui_ux_experience", fast_payload)
+        self.assertEqual(2, code)
+        self.assertTrue(any("H07" in e and "finding_id" in e for e in result["errors"]))
         fast_payload["meta"]["ui_ux_review"] = sample_ui_review()
         self.assertEqual(0, self.submit_json(fast_dir, "ui_ux_experience", fast_payload)[0])
 

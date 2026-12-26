@@ -6,6 +6,8 @@ Wrapper harness migrations are recorded under `.evozeus-wrapper/docs/migrations/
 
 ## [Unreleased]
 
+- 用户体验全生命周期：引入 Nielsen 十项可用性诊断与逐阶段体验决策记录，贯穿页面研究、产品定义、设计、实现及独立验收；提交时校验十项覆盖、证据与发现关联，HTML 报告展示业务判断与过程来源。不增加新的产品红线或审批关口。
+
 - Release `v0.23.0`: moved the entries below under the version header and added `release-notes-v0.23.0.md`.
 
 ## [v0.23.0] - 2026-12-04

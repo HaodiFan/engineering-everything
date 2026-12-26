@@ -26,13 +26,14 @@ metadata:
 | 实现、修 bug、迁移、接接口、跑验证 | `engineering-build-verify` |
 | 重构、清理、模块化、技术债 | `engineering-refactoring` |
 | 项目 review、PR、合并、验收、发布、上线 | `engineering-review-release` |
-| 只审界面、无障碍、交互体验或比较设计方案 | `engineering-ui-ux-audit` |
+| 研究新页面、只做界面方案/审查、无障碍、交互体验或比较设计方案 | `engineering-ui-ux-audit` |
 | RPA、OCR、CV、LLM 流水线、浏览器自动化、数据分析 | `engineering-automation-playbooks` |
 | 面试、入职、组织、SOP、非软件产物、项目估算 | `engineering-organization-systems` |
 | 明确要求记录 lesson、沉淀 pattern、升级 Skill | `engineering-skill-evolution` |
 
 项目 Review 涉及 UI/UX 时，在整体验收中执行 `engineering-ui-ux-audit`，将结果汇入总报告。
 
+**有用户界面的工作贯穿所有路由**：研究/设计新页面（不要求实现）走 `engineering-ui-ux-audit`；新产品、新功能仍走产品定义/规划/实现等本来的路由，但打开各子 Skill 中的「体验决策记录」并在研究、方案确定、实际走查时追加。同一件事只留一份；Review 对照它并独立核实。小改只记录影响范围，不新增审批环节。
 拿不准时：说出你的判断和缺什么信息，问一个问题，不实现。
 
 ## 交付三关口
