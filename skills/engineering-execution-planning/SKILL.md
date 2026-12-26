@@ -24,6 +24,7 @@ metadata:
 5. 指定 review roles：产品、架构、实现、测试、发布风险。
 6. 团队交付时：每块工作只有一个负责人；多人并行前先约定好交接的接口；每条“做成的样子”想好怎么确认（方法参考 `references/verification-methods.md`，按事情大小选，不求全）；同时进行的事别太多，避免验收全堆到一个人身上。
 
+涉及用户界面或工作流：读取 `references/ui-ux-heuristics.md`，延续产品定义留下的同一份体验决策记录；把十项方案中的最终用户表现、未确认假设与验证条件写入对应切片。若还没有研究或设计记录，先查证并补作当前应做的记录，不伪称早已完成；重大改动不能跳过方案选择。开始实现前校验记录已到方案阶段；不增设新的审批关口。
 ## 输出模板
 
 ```text
@@ -51,6 +52,7 @@ metadata:
 
 本目录没有的参考文件（文中按名字提到的），在源仓库的 `references/` 下：取本 Skill 目录的真实路径（它是软链）往上两级就是源仓库。找不到就直说没读到，不要假装读过。
 
+- `references/ui-ux-heuristics.md`：用户界面或工作流改动，需要承接研究/方案选择并转为可验证验收条件时读。
 - `references/execution-pipeline.md`：写 implementation plan、安排 worktree 和 review 分工时。
 - `references/stage-playbook.md`：拿不准该拆到哪个阶段时。
 - `references/checklists.md`：计划定稿、准备 PR 时。

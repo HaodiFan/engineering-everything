@@ -18,9 +18,11 @@ metadata:
 ## 工作流
 
 1. 先读相关代码、配置、测试和现有模式。
+1a. 用户界面或工作流变更：读 `references/ui-ux-heuristics.md`，打开同一需求的体验决策记录，常规/重大变更开工前运行记录检查至 design；无记录先做当前研究与设计并如实写入，不在做完后倒填为开工前。小改复用需求卡的影响范围与前后记录。
 2. 明确成功标准和验证命令。
 3. 只改直接服务目标的文件；不处理无关坏味道。
 4. 改完立即跑最接近风险面的验证。
+4a. 完成界面后立即追加 build 阶段：实际用户路径、对应版本与十项可用性实际证据、差距及补证方法；复验相邻功能。通过记录检查至 build 才交接，记录存在不等于通过产品验收；不可运行的检查标明原因，核心风险按原门禁处理。
 5. 收尾说明变更文件、已运行验证、未运行检查及原因、剩余风险。
 6. 团队交付或开发后进入评审时：对照需求卡里“做成的样子”逐条留证据（对应这次要交付的版本），不要用假数据或截图冒充走通了；随后交给 `engineering-review-release` 启动 `scripts/review_runner.py init` 走独立评审与门禁（实现用的 Agent 不当验收人）。
 
@@ -43,6 +45,7 @@ metadata:
 
 本目录没有的参考文件（文中按名字提到的），在源仓库的 `references/` 下：取本 Skill 目录的真实路径（它是软链）往上两级就是源仓库。找不到就直说没读到，不要假装读过。
 
+- `references/ui-ux-heuristics.md`：实现用户界面前读取体验记录，实际走查后追加记录并交接时读。
 - `references/execution-pipeline.md`：切片不清楚、或要按 source-driven gate 推进时。
 - `references/stage-playbook.md`：拿不准当前处于哪个阶段时。
 - `references/agent-operating-standards.md`：多 agent 协作或执行纪律有疑问时。

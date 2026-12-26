@@ -47,6 +47,7 @@ metadata:
 - **实时过程播报**：脚本自动落盘 `<run_dir>/events.jsonl` 与 `<run_dir>/progress.log`。每完成一个维度或解锁一个 Phase，向用户输出一行简洁的过程进度日志（例如 `[R1] ✓ engineering_baseline 已完成 (5/5) · ★ Phase 1 完成 -> Phase 2 四维度并行已解锁`），让用户实时看到进度。
 - **HTML 结果呈现**：`finalize` 默认生成 `<run_dir>/rounds/r<N>/report.html`（按 6 个维度清晰列出结论、待优化卡片、影响、改法、复验条件与缺口）。若当前对话宿主支持内联 HTML 渲染工具（如 `html_render`），直接把 `report.html` 渲染给用户查看；否则在结论下方提供 `report.html` 的可点击文件路径，让用户一键在浏览器打开。
 
+涉及用户界面时，对照需求卡或体验决策记录中的方案选择和实际走查证据；无引导走查之前不得查看这些提示。使用 `references/ui-ux-heuristics.md` 逐项独立确认十项原则，对历史没有记录的任务明确注明，不补写假历史。最终报告显示每项业务影响、证据、关联问题和待补证，而非十个空勾选框。
 > **无脚本环境兜底**：说明未运行脚本的原因，按 `references/review-rules.md` 手动核验并给出阶段进度。涉及 UI/UX 时仍须依据 `engineering-ui-ux-audit` 完成维度 5，结论、证据和复验条件写入同一份 Review。
 
 ## 团队交付（Gate 2）铁律

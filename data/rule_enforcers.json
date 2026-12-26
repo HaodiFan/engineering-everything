@@ -109,6 +109,15 @@
       "status": "active",
       "recurrence_count": 1,
       "source_incident": "v0.23.0 executable blind A/B eval harness"
+    },
+    {
+      "rule_id": "EE-ENF-13",
+      "rule": "UI experience review has individual H01–H10 evidence/coverage and process record provenance; missing or unlinked issues cannot pass submission.",
+      "fix_level": "lint_ci",
+      "enforcer": "scripts/review_runner.py::validate_experience_review",
+      "status": "active",
+      "recurrence_count": 1,
+      "source_incident": "2026-12-24 owner request for stage-by-stage visible usability evidence"
     }
   ]
 }

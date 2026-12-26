@@ -19,6 +19,7 @@ metadata:
 
 1. 先读取用户材料和相关已有文档，查清可查证的事实，提取一句话定义与 PSPS；已有内容直接引用，缺失项标明，避免交给用户一份空白清单。
 2. 涉及面向用户的工作流、导航/信息架构、工作台、跨角色协作或异步/AI 任务时，先按 `references/user-journey.md` 推导**与界面实现解耦的核心用户旅程**（`actor / trigger / goal / stages / success / experience_constraints`，不写死页面/Tab/按钮），写入需求卡 `journeys[]`，再确定功能组合与界面方案。
+2a. 涉及界面、交互或面向用户的新功能：读取 `references/ui-ux-heuristics.md`，在开始研究时建立「体验决策记录」，关联同一需求卡（JSON 需求卡记录项目相对路径 `experience_record`）。研究后先写角色、目标、真实依据、现有路径与应保留的设计（新产品写无现状）及十项关注点；确认方案前记录十项如何落实、如何验证与取舍。尚未实施标待验证，阶段完成即保存并回显，不等交付时回填。仅研究不进入实现，小改在需求卡中轻量记录。
 3. 按 `references/checklists.md` 的需求审查流程检查业务闭环、范围、规则与异常、约束和验收。区分事实、假设、建议与待决事项，不把推测写成已确认需求。
 4. 分级说明缺口及影响。涉及业务取舍时给出可选方案、代价和推荐理由；提出 P0/P1/P2 范围建议，P0 必须保住最小业务闭环。
 5. 输出需求理解、关键缺口、建议和需用户确认的事项，等待用户明确确认审查结论及取舍。完备性检查通过本身不构成推进授权；用户只回答部分问题时，继续标明未决项。
@@ -60,6 +61,7 @@ metadata:
 
 - `references/delivery-gates.md`：团队任务，要写需求卡、定档位、判断要不要找人拍板时。
 - `references/user-journey.md`：涉及用户工作流、工作台、导航、跨角色或异步任务，要在定功能前先推导 Journey Contract 时就读。
+- `references/ui-ux-heuristics.md`：新产品、新界面或现有产品增加功能时，在研究与方案阶段建立并延续体验记录。
 - `references/psps-framework.md`：需求模糊，要用 PSPS 挖洞察时。
 - `references/spec-templates.md`：要选需求 / Design Doc 模板时。
 - `references/templates-specs.md`：要按模板写正式文档时。

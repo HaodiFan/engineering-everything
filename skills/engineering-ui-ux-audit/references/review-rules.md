@@ -93,7 +93,7 @@ python3 <源仓库>/scripts/review_runner.py catalog --target <项目目录>
 #### 子组 C：界面自解释与 14 组 70 条体验规则（UI/UX Audit）
 5. **`RV-UI-01` 复核前置状态探索证据**（不可 N/A）— 直接继承本维度 Bombadil 适用性结论与证据，不重复跑已完成探索。
 6. **`RV-UI-02` 陌生语言 UI 自解释诊断（`UX-VIS-09`）**（基础交互线索未变化时可 N/A）— 隔离副本替换全部可见文字并保留版式后，只验搜索、导航、返回、关闭、选中、主操作与状态等基础交互的辨识，不要求仅凭图形理解业务概念；未做转换或仅截图如实标未验证边界。
-7. **`RV-UI-03` UI/UX 设计审计、方案比较与 UX 规则覆盖**（不可 N/A）— 记录现状优势、R01–R13、状态及旅程证据、现状与优化对照；发现区分 `gate` / `quality` / `enhancement`，重大改动（`change_scope: major`）在 `meta.ui_ux_review.evaluation` 提交含现状候选的 O1–O8 方案比较。在 `standard/full` 档按 `ui-ux-rules.md` 审验 70 条规则，在 `meta.ux_coverage` 交齐 14 组统计和不通过/未验证 ID。快速档按影响范围走查。
+7. **`RV-UI-03` UI/UX 设计审计、方案比较与 UX 规则覆盖**（不可 N/A）— 记录现状优势、R01–R13、状态及旅程证据、现状与优化对照；发现区分 `gate` / `quality` / `enhancement`，重大改动（`change_scope: major`）在 `meta.ui_ux_review.evaluation` 提交含现状候选的 O1–O8 方案比较。在 `standard/full` 档按 `ui-ux-rules.md` 审验 70 条规则，在 `meta.ux_coverage` 交齐 14 组统计和不通过/未验证 ID。快速档按影响范围走查。全部档同时按 `ui-ux-heuristics.md` 逐项提交 H01–H10 可用性检查及体验过程记录来源，不能使用全通过预设代替证据。
 8. **`RV-UI-04` 材料证据边界与视觉对标（G3）**（不可 N/A）— 截图须将焦点/路由/提交/权限/性能/读屏列为 `unverified_items` 且不放行上线；G3 对标 `.evolution/` 或 `EE_PRIVATE_ASSETS`（未加载须声明），L2+ 由校准过的人拍板。
 
 ---

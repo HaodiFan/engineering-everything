@@ -30,7 +30,7 @@
 | **Phase 1** | `business_acceptance` | 业务问题和产品旅程方向对吗？ | 业务与端到端验收 `RV-BIZ-01`..`04` + 产品认知与 8 大反模式 `RV-BIZ-05`（5 条） | 无（`t=0` 并发） | `pr`/`delivery`/`release` 或交付（`RV-BIZ-05` 需命中真实旅程面且 diff > 120 行或 `delivery/release` 或需求卡声明 `journeys[]`） | `on_failure_only` |
 | **Phase 1** | `code_quality` | 代码正确、干净且有测试保护吗？ | React 扫描 `RV-REACT-01..02` + 正确性与测试 `RV-BUG-01..05`/`RV-TEST-01` + 坏味道 `RV-SMELL-01..10`（18 条） | 无（`t=0` 并发） | 有代码变更（不可 N/A；`RV-REACT-*` 仅 React 激活） | `on_file_match`（`code_files`） |
 | **Phase 1** | `security_architecture` | 安全合规与架构边界稳吗？ | 安全脱敏 `RV-SEC-01..05` + 架构迁移 `RV-ARCH-01..04` + 接口 DX `RV-DX-01` + AI 链路 `RV-AI-01`（11 条） | 无（`t=0` 并发） | 有代码变更（不可禁用 / 豁免；剥离 `apps/<name>/` 前缀且忽略测试文件后按子信号激活） | `on_file_match`（`security_arch_files`） |
-| **Phase 1** | `ui_ux_experience` | 用户能完成任务，界面与交互能支持当前工作吗？ | `engineering-ui-ux-audit`（R01–R13），复用 `RV-UI-01..05`、适用的 `RV-BOMB-01..03` 及 `UX-*` 覆盖 | 仅 `engineering_baseline` | 涉及 UI/UX 或 `audit` 模式（`fast` 档免交 14 组 UX 矩阵；`RV-UI-05` 独立无源码盲测） | `on_file_match`（`ui_files`） |
+| **Phase 1** | `ui_ux_experience` | 用户能完成任务，界面与交互能支持当前工作吗？ | `engineering-ui-ux-audit`（R01–R13），复用 `RV-UI-01..05`、适用的 `RV-BOMB-01..03`、H01–H10 及 `UX-*` 覆盖 | 仅 `engineering_baseline` | 涉及 UI/UX 或 `audit` 模式（`fast` 档免交 14 组 UX 矩阵；`RV-UI-05` 独立无源码盲测） | `on_file_match`（`ui_files`） |
 | **Phase 2** | `release_readiness` | 能不能放心发布与回滚？ | 上线与发布准备 `RV-REL-01`..`03`（3 条） | 前置全部维度 | `delivery`/`release`、L2+ 或涉发布 | `on_file_match`（`release_files`） |
 | **Stage 3 裁决** | `finalize`（脚本自动） | 最终能不能交付？ | 全量规则汇总 + `gate_check.py` + `report.html` / `report.md` | 全必检维度落盘 | 全必检维度落盘后 | — |
 
@@ -127,6 +127,8 @@ python3 <源仓库>/scripts/review_runner.py catalog --target . --overlay ./cust
 - **对话内呈现**：若当前宿主支持内联渲染 HTML（如 T3 Code `html_render`），在给出结论摘要的同时直接把生成的 `report.html` 呈现给用户；否则给出 `report.html` 的本地可点击路径，方便浏览器直接打开。
 
 ---
+
+- **体验过程记录与尼尔森十项原则**：RV-UI-03 各档显式提交 `meta.ui_ux_review.heuristics` 与 `process_record`，具体契约见 `ui-ux-heuristics.md`；确认每项实际证据、适用边界、问题关联及补证方法。70 条全通过快捷方式不得填充这十项；报告与总裁决复用已有 Finding，未提供事前记录不冒充历史。
 
 ## 5. 标准控制循环
 

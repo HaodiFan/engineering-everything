@@ -1,11 +1,11 @@
 ---
 name: engineering-ui-ux-audit
-description: Use when auditing, accepting, or improving a UI, interaction, workflow, prototype, or screenshot, comparing design alternatives, and when a project, PR, delivery, or release review covers user-facing experience.
+description: Use when researching a new page or interaction, designing a new UI or feature, auditing, accepting, or improving a UI, workflow, prototype, or screenshot, comparing design alternatives, or when a project, PR, delivery, or release review covers user-facing experience.
 metadata:
   version: 0.23.0
 ---
 
-# UI/UX Review
+# UI/UX Design & Review
 
 验证产品是否以最合适的交互、空间和视觉语言解决用户问题，并在多个没有犯错的方案中找出更好的那个。默认只审查与提出设计建议，不修改产品。
 
@@ -55,18 +55,25 @@ R01–R13 是 13 个审查视角，编号保持不变。完整定义、红线部
 
 已校准的旧表述：容器嵌套只禁止没有新增语义的层；Logo 与文字只禁止无信息增益的重复；字段多不等于 Schema 平铺；稳定的是空间职责而不是尺寸；陌生语言测试只检验基础交互；评分只禁止无锚点、无证据的分数。
 
+## 十项可用性诊断与体验记录
+
+必读 `references/ui-ux-heuristics.md`。Nielsen H01–H10 是通用用户体验观察视角：每项有具体问题、适用边界、证据和既有规则映射；并非新增红线或评分。
+
+先区分四种场景：研究新页面（记录真实参考机制与待证假设，不直接开发）；设计新产品（核心任务后再推导页面与方案）；现有产品新增功能（先观察旧旅程与本产品的正确部分，设计衔接及回归）；验收（独立走查，历史设计记录只在无引导走查后阅读）。前 3 类按授权进入研究/方案阶段，不要求此时已经有可运行产品或 AS-IS；没有现状就明确写无现状，比较可行候选。
+
+常规/重大体验变更建立并追加同一份体验决策记录：研究后、方案确定后、实际实现走查后即保存可读记录并回显位置、结论、未决项及下一步；不要在最终验收时回填历史。小改按影响范围轻量记录。Review 前置记录找不到时如实说明，继续独立审查；不要因为先前记录缺失而拒绝研究/评审。
 ## Execution
 
-固定六步。局部样式变更只审相关范围，不强制全产品探索；只有重大改动才触发完整方案比较。
+已有界面/原型的评审固定六步；纯研究、新产品设计按体验决策记录的前置阶段执行，不要求未创建的页面通过走查。局部样式变更只审相关范围，不强制全产品探索；只有重大改动才触发完整方案比较。
 
 1. **Understand**：写设计简报：业务本质、对象与关系、用户意图、工作模式、频率与错误成本、复杂度来源、现状优势（`references/ui-ux-objectives.md` §1）。先独立推导 PSPS 与 Expected Journey，再看实现。
 2. **Observe**：激活 `RV-UI-05` 时先由独立只读审查者执行无源码盲测；再按 [Bombadil 指引](references/bombadil.md) 做适用的有界探索和 R01 状态走查，还原实际旅程与状态图。工具或隔离受阻时记 `BLOCKED`。
-3. **Evaluate**：识别现状的**优势**、缺陷和门禁违规。逐 Node 看 R04/R07/R09/R11/R12/R13，逐 Edge 看 R05/R08，逐 Path 看 R02/R03，跨 Graph 看 R06/R10；核验 [70 条 UX 规则](references/ui-ux-rules.md) 与项目设计规范。每个发现标 `finding_kind`（`gate` / `quality` / `enhancement`）与 `change_scope`（`local` / `major`）。重大问题先改写成设计问题，不急于给修法。
+3. **Evaluate**：识别现状的**优势**、缺陷和门禁违规。逐 Node 看 R04/R07/R09/R11/R12/R13，逐 Edge 看 R05/R08，逐 Path 看 R02/R03，跨 Graph 看 R06/R10；核验 [70 条 UX 规则](references/ui-ux-rules.md) 与项目设计规范；逐项核验 H01–H10（缺证据写未验证及补法，不适用写范围）。同一个问题只生成一个 Finding，引用全部相关原则。每个发现标 `finding_kind`（`gate` / `quality` / `enhancement`）与 `change_scope`（`local` / `major`）。重大问题先改写成设计问题，不急于给修法。
 4. **Explore**：对每个重大设计问题，以设计简报为输入研究不同表达范式（`references/ui-ux-patterns.md`），生成候选：现状、原范式改良、替代范式。
 5. **Compare**：先声明场景权重，再按 O1–O8 锚点和证据为全部候选评分，检查门禁、退化、成本与风险（`references/ui-ux-evaluation.md`）。
 6. **Decide**：给出有依据的 TO-BE（可以是保留现状）、可视化对照和复验标准；写明保留了什么、增益在哪、代价是什么；核心维度退化设 `escalate`。
 
-接入 Engineering Everything 时，项目、PR、交付或发布审查范围涉及 UI/UX，就在 Phase 1 的 `ui_ux_experience` 执行本 Skill，按 [评审链路](references/review-pipeline.md) 提交 `checks[]`、`findings[]`、`meta.ui_ux_review`（含重大决策的 `evaluation`）和专项证据，汇入项目的 `report.html`。用已有 `RV-UI-*` 或 `UX-*` 作为发现的主规则，`design_rules` 保留 R01–R13 编号。标准和完整档提交 14 组 `ux_coverage`；快速档按实际影响走查。红线 `FAIL` 或 P0/P1 时提交 `FAIL`；核心任务或高风险状态证据不足时提交 `BLOCKED` 并给出补证方法。无界面范围时该维度自动跳过。专项审计可用 `review_runner.py init --mode audit --material <screenshot|prototype|runnable|video>`。
+接入 Engineering Everything 时，项目、PR、交付或发布审查范围涉及 UI/UX，就在 Phase 1 的 `ui_ux_experience` 执行本 Skill，按 [评审链路](references/review-pipeline.md) 提交 `checks[]`、`findings[]`、`meta.ui_ux_review`（含重大决策的 `evaluation`）和专项证据，汇入项目的 `report.html`。用已有 `RV-UI-*` 或 `UX-*` 作为发现的主规则，`design_rules` 保留 R01–R13 编号。所有档提交 `meta.ui_ux_review.heuristics` 十项及 `process_record`（业务理由、证据、关联问题、未验证和补证；见体验记录参考），标准和完整档另提交原 14 组 `ux_coverage`；快速档按实际影响走查。红线 `FAIL` 或 P0/P1 时提交 `FAIL`；核心任务或高风险状态证据不足时提交 `BLOCKED` 并给出补证方法。无界面范围时该维度自动跳过。专项审计可用 `review_runner.py init --mode audit --material <screenshot|prototype|runnable|video>`。
 
 材料证据只覆盖观察到的范围：截图无法验证键盘焦点、导航、提交、权限、性能、读屏和错误恢复；原型只证明原型行为，录像只证明已展示路径。真实付款、发送、删除或改权限等操作需要明确授权。
 
@@ -78,7 +85,7 @@ R01–R13 是 13 个审查视角，编号保持不变。完整定义、红线部
 2. **State Graph & Journeys**：`State ID | Scope | Screenshot | Action → Next State | Coverage`；`Journey ID | PSPS | Expected Path | Actual Path | Gap | Success Condition`；逐状态主任务、预期/实际视觉权重、LV 层级与空间职责。
 3. **Design Findings**：每项含 `ID / Location / Rules`、`Kind`（gate / quality / enhancement）、`Verdict / Priority`、`AS-IS`（实际截图或证据，不用形容词代替现象）、`Problem & Impact`（区分事实、推断、偏好）、`Design Question`（重大改动必填）、`TO-BE`（局部改动直接给出并说明取舍；重大改动引用决策 ID）、`Recheck`。
 4. **Design Decisions**：每个重大问题一节：设计问题 → 场景与权重 → 候选 × 维度得分矩阵 → 被选方案、保留项、增益、退化与理由、成本风险、是否需人工决策 → 复验条件。
-5. **Coverage & Gate**：R01–R13 覆盖状态与关联 Finding/Evidence ID、未验证项与补证办法。存在红线 `FAIL`、P0/P1 或核心证据缺失时不建议交付；`quality` 与 `enhancement` 发现不单独阻断，但需说明是否接受延期。
+5. **Coverage & Gate**：R01–R13 与 H01–H10 覆盖状态、研究/设计/实际记录来源与关联 Finding/Evidence ID、未验证项与补证办法。存在红线 `FAIL`、P0/P1 或核心证据缺失时不建议交付；`quality` 与 `enhancement` 发现不单独阻断，但需说明是否接受延期。
 
 **可视化**：可见问题提供并排对照：AS-IS 用实际截图及标注，TO-BE 用局部示意、线框或 HTML mockup，标明「设计建议，未实施/未验证」，不得冒充真实截图；保留未受影响的 UI 与设计系统。重大决策至少为被选方案和最强的落选方案各给一份示意。无法渲染时用文本线框并注明限制。
 
@@ -88,6 +95,7 @@ R01–R13 是 13 个审查视角，编号保持不变。完整定义、红线部
 
 ## References（用到时再读）
 
+- `references/ui-ux-heuristics.md`：研究、设计、实现前后、Review 时的十项原则与体验决策记录格式；任何 UI 任务都读。
 - `references/ui-ux-objectives.md`：写设计简报、判断设计方向或给 O1–O8 打分时读。
 - `references/ui-ux-gates.md`：判断一条规则是不是红线、查 R01–R13 完整定义或项目契约范围时读。
 - `references/ui-ux-patterns.md`：Explore 阶段为重大问题寻找表达范式时读。

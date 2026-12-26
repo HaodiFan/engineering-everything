@@ -12,8 +12,9 @@ routes:
     conflicts: ["architecture", "execution-plan", "build"]
     fallback: execution-plan
     handoff_to: ["architecture", "execution-plan"]
-    eval_cases: ["route-before-building", "no-spec-no-architecture", "intent-gate-team-task"]
+    eval_cases: ["route-before-building", "no-spec-no-architecture", "intent-gate-team-task", "ui-experience-new-product-record"]
     references:
+      - skills/engineering-product-definition/references/ui-ux-heuristics.md
       - skills/engineering-product-definition/references/stage-playbook.md
       - skills/engineering-product-definition/references/checklists.md
       - skills/engineering-product-definition/references/spec-templates.md
@@ -64,6 +65,7 @@ routes:
     handoff_to: ["build", "review-release"]
     eval_cases: ["route-before-building"]
     references:
+      - skills/engineering-execution-planning/references/ui-ux-heuristics.md
       - skills/engineering-execution-planning/references/execution-pipeline.md
       - skills/engineering-execution-planning/references/checklists.md
       - skills/engineering-execution-planning/references/delivery-gates.md
@@ -80,8 +82,9 @@ routes:
     conflicts: ["product", "architecture", "refactor"]
     fallback: execution-plan
     handoff_to: ["review-release"]
-    eval_cases: ["route-before-building"]
+    eval_cases: ["route-before-building", "ui-experience-existing-feature-record"]
     references:
+      - skills/engineering-build-verify/references/ui-ux-heuristics.md
       - skills/engineering-build-verify/references/stage-playbook.md
       - skills/engineering-build-verify/references/execution-pipeline.md
       - skills/engineering-build-verify/references/agent-operating-standards.md
@@ -120,6 +123,7 @@ routes:
     handoff_to: ["learn"]
     eval_cases: ["review-findings-first", "quality-gate-fixed-flow", "react-review-uses-react-doctor", "bombadil-runnable-ui-review", "bombadil-tool-unavailable", "review-script-driven-pipeline"]
     references:
+      - skills/engineering-review-release/references/ui-ux-heuristics.md
       - skills/engineering-review-release/references/review-rules.md
       - skills/engineering-review-release/references/review-pipeline.md
       - skills/engineering-review-release/references/code-review-standards.md
@@ -134,17 +138,19 @@ routes:
     priority: 75
     direct_call_allowed: true
     aliases: ["/ui-audit", "/ux-review"]
-    signals: ["UI", "UX", "界面", "页面哪里不好", "体验", "交互", "无障碍", "视觉", "设计方案比较", "优化设计"]
+    signals: ["UI", "UX", "界面", "研究新页面", "设计新页面", "页面哪里不好", "体验", "交互", "无障碍", "视觉", "设计方案比较", "优化设计"]
     fuzzy_examples:
       - "帮我看看这个页面哪里不好"
       - "这个界面能不能验收"
+      - "我想研究一个新的页面，找不同表达方式，不要开发"
       - "这两个设计方案哪个更好"
-    stages: ["7"]
+    stages: ["1", "2", "7"]
     conflicts: ["review-release", "product"]
     fallback: review-release
     handoff_to: ["review-release", "build"]
-    eval_cases: ["ui-ux-audit-evidence-boundary", "bombadil-screenshot-not-applicable", "ui-self-explanation-unfamiliar-language", "ui-ux-design-comparison-preserves-strengths"]
+    eval_cases: ["ui-experience-research-record", "ui-ux-audit-evidence-boundary", "bombadil-screenshot-not-applicable", "ui-self-explanation-unfamiliar-language", "ui-ux-design-comparison-preserves-strengths"]
     references:
+      - skills/engineering-ui-ux-audit/references/ui-ux-heuristics.md
       - skills/engineering-ui-ux-audit/references/ui-ux-objectives.md
       - skills/engineering-ui-ux-audit/references/ui-ux-gates.md
       - skills/engineering-ui-ux-audit/references/ui-ux-evaluation.md

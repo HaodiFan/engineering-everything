@@ -223,6 +223,16 @@ def load_gate_check_module() -> Any:
     return module
 
 
+def load_experience_record_module() -> Any:
+    path = EE_ROOT / "scripts" / "ui_experience_record.py"
+    spec = importlib.util.spec_from_file_location("ee_ui_experience_record", path)
+    if not spec or not spec.loader:
+        raise RuntimeError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def load_html_renderer_module() -> Any:
     path = EE_ROOT / "scripts" / "review_report_html.py"
     spec = importlib.util.spec_from_file_location("ee_review_report_html", path)
@@ -757,6 +767,7 @@ def load_intent_card_context(intent_card: str | None) -> dict[str, Any]:
         "journeys": journeys,
         "goal": str(data.get("goal") or "").strip(),
         "user_and_scenario": str(data.get("user_and_scenario") or "").strip(),
+        "experience_record": data.get("experience_record") if isinstance(data.get("experience_record"), str) else "",
     }
 
 
@@ -1469,7 +1480,7 @@ def make_prompt_token(run_id: str, round_num: int, lane_id: str, fp: str) -> str
     return hashlib.sha256(f"{run_id}|r{round_num}|{lane_id}|{fp}".encode("utf-8")).hexdigest()[:12]
 
 
-def ui_audit_instructions(run_dir: Path, round_num: int) -> list[str]:
+def ui_audit_instructions(run_dir: Path, round_num: int, experience_record: str = "") -> list[str]:
     skill = EE_ROOT / "skills" / "engineering-ui-ux-audit" / "SKILL.md"
     artifacts = round_dir(run_dir, round_num) / "artifacts" / "ui-ux"
     return [
@@ -1478,6 +1489,8 @@ def ui_audit_instructions(run_dir: Path, round_num: int) -> list[str]:
         "- **门禁与质量分开**：只有事实 / 安全 / 功能 / 语义红线和适用范围内的已批准项目契约可判 `FAIL`；设计原则问题标 `finding_kind: quality`，启发式偏好不单独判错。在 `meta.ui_ux_review.strengths` 列出现状中应保留的正确设计。",
         "- **重大改动先比较再决定**：信息架构、核心组件范式、用户旅程或主工作区结构的改动标 `change_scope: major`，先写设计问题，再在 `meta.ui_ux_review.evaluation.decisions[]` 提交现状（`as_is`）、原范式改良（`refine`）与替代范式（`alternative`）候选，事先声明 O1–O8 权重，逐项 1–5 分并附证据；写明 `preserved`、`gains`、`regressions`、`cost_risk`、`recheck`，核心维度退化设 `escalate: true`。不提交综合分。",
         "- 在 `meta.ui_ux_review` 提交范围、状态图、实际与预期旅程、对标和 R01–R13 覆盖，每项引用稳定的状态、证据或发现 ID。同步在 `RV-UI-03` 记录设计审查结论。核心体验缺证据时标 `BLOCKED`。",
+        *([f"- 需求卡已明确关联体验决策记录：`{experience_record}`。无引导走查完成后读取；核对是否有当前轮方案和实现记录，不得改称未提供来放行。"] if experience_record else []),
+        "- **十项可用性与过程记录（所有档）**：按 ui-ux-heuristics.md 逐项提交 H01–H10（PASS/ISSUE/N/A/UNVERIFIED），每项写业务现象及证据或理由，ISSUE 关联已有 finding_id，未验证写补证方法。不要用 70 条全通过预设填充十项。无引导走查完成后再查既有体验决策记录；在 process_record 说明实际读取的路径、阶段和影响或未提供原因。不补造历史，不把记录缺失当作产品红线。",
         "- **AS-IS / TO-BE**：为每个设计发现填写 `finding_id`、`finding_kind`、`change_scope`，用已有 `RV-UI-*` 或 `UX-*` 作为 `rule_id`，在 `design_rules` 保留全部关联的 R01–R13 编号。写明 `as_is`、`to_be`（重大改动引用决策 ID）、`verification`、严重度依据及影响，优化示意标注未实施、未验证。",
         f"- 状态截图及现状/优化 PNG 放入 `{artifacts}`。以相对 run 目录的路径填写 `meta.ui_ux_review.screenshots`（状态 ID → PNG）及 findings 的 `as_is_image` / `to_be_image`。无法渲染时保留带限制说明的文本线框或流程对照。",
     ]
@@ -1526,6 +1539,14 @@ def _lane_meta_example(
                 "benchmarks": "对标来源、实际观察、可迁移机制与边界",
                 "strengths": "现状中正确表达业务、必须保留的设计",
                 "coverage": {"R01": {"status": "PASS | FAIL | N/A | UNVERIFIED", "note": "证据、发现或理由；同样补齐 R02–R13"}},
+                "heuristics": {
+                    "H01": {"status": "PASS | ISSUE | N/A | UNVERIFIED", "note": "具体用户现象/适用边界",
+                            "evidence": "PASS/ISSUE 实际证据", "finding_ids": ["ISSUE 关联已提交 Finding ID"],
+                            "recheck": "UNVERIFIED 补证办法"},
+                },
+                "process_record": {"source": "existing | review_only | missing | local_change",
+                                   "path": "existing 时填真实目标内记录路径",
+                                   "note": "已读取阶段、方案与实际差异或为何无前置记录"},
                 "screenshots": {},
                 "evaluation": {"decisions": [{
                     "decision_id": "D01",
@@ -1738,7 +1759,7 @@ def stitch_lane_prompt(
     vals = lane_validators(lane_cfg)
     active_rule_ids = {r["id"] for r in active_rules}
     if "ui_ux_audit" in vals:
-        lines.extend(ui_audit_instructions(run_dir, rnum))
+        lines.extend(ui_audit_instructions(run_dir, rnum, (manifest.get("intent_context") or {}).get("experience_record", "")))
     if repo_ctx.get("private_assets_sources"):
         lines.append(f"- **私有案例/检查配置**: {', '.join(f'`{p}`' for p in repo_ctx['private_assets_sources'])}")
     elif "ui_ux_audit" in vals:
@@ -2070,7 +2091,7 @@ def stitch_bundle_prompt(
             f"- **核心问题**: {lcfg.get('dimension_question', '')}",
         ]
         if "ui_ux_audit" in vals:
-            blk.extend(ui_audit_instructions(run_dir, rnum))
+            blk.extend(ui_audit_instructions(run_dir, rnum, (manifest.get("intent_context") or {}).get("experience_record", "")))
         if inherited_ids:
             blk.append(f"- **Delta 继承上轮 PASS（{len(inherited_ids)} 条，submit-batch 自动补齐）**: {', '.join(f'`{x}`' for x in sorted(inherited_ids))}")
         for idx, rule in enumerate(rules_to_display, 1):
@@ -2366,6 +2387,55 @@ def validate_design_evaluation(lane_id: str, review: Any, findings: list[Any]) -
     return errors
 
 
+def validate_experience_review(lane_id: str, review: Any, findings: list[Any],
+                               status: str, target: Path, expected_record: str = "",
+                               require_build: bool = True) -> list[str]:
+    """Keep heuristic coverage independent of the 70-rule preset."""
+    module = load_experience_record_module()
+    review = review if isinstance(review, dict) else {}
+    ids = {f["finding_id"] for f in findings if isinstance(f, dict)
+           and isinstance(f.get("finding_id"), str) and f["finding_id"].strip()}
+    errors = [f"{lane_id}: meta.ui_ux_review.heuristics: {e}" for e in module.validate_heuristics(
+        review.get("heuristics"), finding_ids=ids, require_observed=status in ("PASS", "FAIL"))]
+    record = review.get("process_record")
+    if not isinstance(record, dict) or record.get("source") not in ("existing", "review_only", "missing", "local_change"):
+        return errors + [f"{lane_id}: meta.ui_ux_review.process_record 必须说明记录来源"]
+    if not module.has_text(record.get("note")):
+        errors.append(f"{lane_id}: process_record.note 必须说明阶段与实际差异或记录缺失原因")
+    record.pop("timeline", None)  # Derived only from the actual linked record, not agent prose.
+    if expected_record and status == "PASS" and (
+            record["source"] != "existing" or record.get("path") != expected_record):
+        errors.append(f"{lane_id}: 需求卡已关联体验记录 {expected_record}，必须如实核对，不得跳过")
+    if record["source"] == "existing":
+        value = record.get("path")
+        if not module.has_text(value):
+            errors.append(f"{lane_id}: process_record.path 缺少实际记录路径")
+        else:
+            base = target.resolve() if target.is_dir() else target.resolve().parent
+            try:
+                rel = Path(value)
+                path = (base / rel).resolve()
+                if rel.is_absolute() or not path.is_relative_to(base) or not path.is_file():
+                    raise ValueError("必须是目标项目内真实存在的相对路径")
+                if path.suffix == ".json":
+                    prior = json.loads(path.read_text(encoding="utf-8"))
+                    # Linked new work must have reached actual implementation before a
+                    # delivery verdict; ordinary historical reviews may only have early records.
+                    problems = module.validate_record(prior, through="build" if expected_record and require_build and status == "PASS" else None)
+                    if isinstance(prior, dict) and not prior.get("events"):
+                        problems.append("记录只有空壳，没有阶段事实")
+                    if problems:
+                        raise ValueError("; ".join(problems))
+                    record["timeline"] = [
+                        {k: event[k] for k in ("stage", "recorded_at", "summary", "open_items", "next_step")}
+                        for event in prior["events"]
+                    ]
+                elif not path.read_text(encoding="utf-8").strip():
+                    raise ValueError("记录文件为空")
+            except (OSError, ValueError, TypeError, RuntimeError) as exc:
+                errors.append(f"{lane_id}: process_record.path 无法核查: {exc}")
+    return errors
+
 def validate_lane_submission(
     run_dir: Path,
     manifest: dict[str, Any],
@@ -2613,6 +2683,13 @@ def validate_lane_submission(
             if status == "PASS" and not has_design_evidence:
                 errors.append(f"{lane_id}: PASS requires observed design evidence (use BLOCKED when evidence is unavailable)")
         errors.extend(validate_design_evaluation(lane_id, review, findings if isinstance(findings, list) else []))
+
+    ui_review = meta.get("ui_ux_review")
+    if "ui_ux_audit" in vals and "RV-UI-03" in active_rules and (
+            status in ("PASS", "FAIL") or (status == "BLOCKED" and isinstance(ui_review, dict) and "heuristics" in ui_review)):
+        errors.extend(validate_experience_review(lane_id, ui_review, findings, status, Path(manifest["target"]),
+                                                 (manifest.get("intent_context") or {}).get("experience_record", ""),
+                                                 require_build=manifest.get("mode") != "audit"))
 
     if "ui_ux_audit" in vals and any(r.startswith("RV-UI-") for r in active_rules):
         mat = str(meta.get("material_type", "")).strip()
@@ -2978,6 +3055,26 @@ def render_final_report(
             "Residual risk:",
             *([f"- {r}" for r in all_risks] or ["- 无额外记录；受所选验证方法边界限制。"]),
         ])
+
+    if "ui_ux_experience" in results:
+        rv = (results["ui_ux_experience"].get("meta") or {}).get("ui_ux_review") or {}
+        hr = rv.get("heuristics") if isinstance(rv.get("heuristics"), dict) else {}
+        record = rv.get("process_record") if isinstance(rv.get("process_record"), dict) else {}
+        m = load_experience_record_module()
+        lines.extend(["", "体验过程与十项可用性检查："])
+        if record:
+            lines.append(f"- 过程来源：{m.PROCESS_LABELS.get(record.get('source'), '未提供')}；"
+                         f"{record.get('note', '')} {record.get('path', '')}")
+        else:
+            lines.append("- 过程记录未提供，不代表已完成研究和设计。")
+        for event in record.get("timeline") or []:
+            lines.append(f"- {m.STAGES.get(event.get('stage'), '工作记录')}（{event.get('recorded_at', '')}）："
+                         f"{event.get('summary', '')}；下一步：{event.get('next_step', '')}")
+        for hid, label in m.HEURISTICS.items():
+            row = hr.get(hid) if isinstance(hr.get(hid), dict) else {}
+            lines.append(f"- {label}：{m.STATUS_LABELS.get(row.get('status'), '未核查')}；"
+                         f"{row.get('note', '')} {row.get('evidence', '')} {row.get('recheck', '')}"
+                         f" {'、'.join(row.get('finding_ids') or [])}")
 
     if gate_result and gate_result.get("problems"):
         lines.extend(["", "门禁机检问题（gate_check）:", *[f"- {p}" for p in gate_result["problems"]]])
